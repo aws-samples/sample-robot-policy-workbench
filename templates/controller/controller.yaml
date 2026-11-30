@@ -1,0 +1,13 @@
+# Control-stack package: __NAME__. Created by scripts/new_package.py from templates/controller.
+# Field reference: docs/extending.md#controlleryaml. The code lives in the control image:
+#   images/control/robots_sim_control/controllers/__NAME__.py   (rebuild the control image after changing it)
+name: __NAME__
+display_name: "__DISPLAY__"
+description: "One sentence for the web app: how this stack drives the robot."
+entrypoint: robots_sim_control.controllers.__NAME__   # module run as `python -m <entrypoint>` for every episode
+compatible_profiles: [base_wheeled, base_legged]      # robots whose profiles intersect these get this stack
+requires: [nav2]                                      # informational: what the stack relies on
+uses_llm: false                                       # true: may run chat tasks; set model_id_default too
+# model_id_default: "eu.anthropic.claude-sonnet-5-5"
+# where the stack runs (its own control task, design §3.8): cpu = Fargate 4 vCPU / 8 GiB, gpu = g4dn.xlarge (T4)
+host: {family: cpu, memory_mib: 4096}

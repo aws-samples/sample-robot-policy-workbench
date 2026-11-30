@@ -1,0 +1,13 @@
+# Control stack package: replay a dataset's recorded actions open loop (design §5.11, §0.3).
+name: replay
+display_name: "Replay a dataset (open loop)"
+description: >-
+  Plays the recorded actions of a dataset's episodes (run parameter REPLAY_DATASET), with the scene's objects placed
+  where each recorded episode started. A demonstration that does not succeed when replayed here will not teach a
+  policy to succeed here either: run this before fine-tuning on demonstrations recorded in another simulator.
+entrypoint: robots_sim_control.controllers.policy_runner
+runtime: policy                  # /opt/policy in the control image: strands-robots, no PyTorch
+compatible_profiles: [manipulator]
+requires: []
+uses_llm: false
+host: {family: cpu, memory_mib: 2048}

@@ -1,0 +1,21 @@
+# Scene package: SO-101 cube lift (a manipulation scene; design §5.11). The Isaac Lab lift scene the SO-101 RL expert
+# trains and records its demonstrations in, rebuilt for the robots-sim simulator: one source for both. The RL task
+# (images/rl/rl_envs/robots_sim_rl_envs/so101_lift/env_cfg.py) reads the arm seat, the cube pose, size and mass from here.
+name: so101_table_lift
+display_name: "Table with a red cube (SO-101 lift, Isaac Lab's lift scene)"
+description: >-
+  Isaac Sim's Seattle lab table with a red 2.5 cm cube in front of an SO-101: the scene of the SO-101 RL expert
+  (Isaac Lab task RobotsSim-Lift-Cube-SO101), so a policy trained on its demonstrations meets the same view here.
+asset_note: >-
+  Table and ground plane copied from the Isaac Sim 6.2 asset library at publish time (assets.yaml); the cube, light and
+  layout are this package's scene.usda.
+kind: manipulation
+stage: scene.usda
+# demo footage (design §1.1 F20): a fixed three-quarter view of the arm and the cube
+director_camera: {mode: fixed, xyz: [0.55, -0.45, 0.45], look_at: [0.15, 0.0, 0.05], width: 960, height: 540, focal_length: 18.0}
+spawns:
+  # Isaac Lab's seat: the base 0.03008 m below the table top (its mesh bottom is 0.0301 m above its origin), turned 90 deg
+  arm_mount: {x: 0.0, y: 0.0, z: -0.03008, yaw: 1.5707963}
+objects:
+  - {name: Cube, prim: /World/Cube, role: item, mass: 0.03, size_m: 0.025, color: [0.9, 0.2, 0.1],
+     pose: {xyz: [0.23, 0.0, 0.0125], quat_wxyz: [1, 0, 0, 0]}}

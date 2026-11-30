@@ -1,0 +1,10 @@
+# Optional: external assets (large third-party files you don't commit). Downloaded into fetched/ (git-ignored) by
+# scripts/fetch_assets.py and by publish_packages.py, and checked against the pinned SHA-256
+# (shasum -a 256 <file>). Delete this file if the USD is committed in the package.
+assets:
+  - name: __NAME__
+    url: https://example.com/path/to/__NAME__.usd
+    sha256: "replace-with-the-sha256-of-the-file"
+    dest: fetched/                 # must start with fetched/
+    # unzip: true                  # for a .zip: extract it into dest
+    licence: "the asset's licence"

@@ -1,0 +1,35 @@
+# Plane-1 robot I/O contract of __NAME__: what the simulator provides, what a control stack may touch.
+# The runtime audit fails a run if any topic or service listed here is missing from the live ROS graph, or if
+# anything visible matches deny_patterns. scripts/validate_packages.py checks this file against robot.yaml.
+#
+# What the simulator serves for a robot.yaml (keep this list in step with it):
+#   /clock /odom /tf /<namespace>/joint_states /<namespace>/imu      always
+#   <sensors.lidar.topic>                                             if sensors.lidar is set
+#   /<namespace>/camera/<name>/image_raw/compressed + /camera_info     for every entry of sensors.cameras
+#   /cmd_vel (consumed), /<namespace>/estop and /estop_reset (services)
+robot_io:
+  provides:
+    - {name: /clock, type: rosgraph_msgs/msg/Clock, profile: core}
+    - {name: /odom, type: nav_msgs/msg/Odometry, profile: core}
+    - {name: /tf, type: tf2_msgs/msg/TFMessage, profile: core, note: "odom->base_link only"}
+    - {name: /__NAME__/joint_states, type: sensor_msgs/msg/JointState, profile: core}
+    - {name: /scan, type: sensor_msgs/msg/LaserScan, profile: sensors}
+    - {name: /__NAME__/imu, type: sensor_msgs/msg/Imu, profile: sensors}
+    - {name: /__NAME__/camera/front/image_raw/compressed, type: sensor_msgs/msg/CompressedImage, profile: sensors}
+    - {name: /__NAME__/camera/front/camera_info, type: sensor_msgs/msg/CameraInfo, profile: sensors}
+  consumes:
+    - {name: /cmd_vel, type: geometry_msgs/msg/Twist, profile: base___BASE__}
+  services:
+    - {name: /__NAME__/estop, type: std_srvs/srv/Trigger, profile: core}
+    - {name: /__NAME__/estop_reset, type: std_srvs/srv/Trigger, profile: core}
+
+controller:
+  # what a control stack may read/write (plus Nav2's own topics and actions inside the control container)
+  allow_topics: [/odom, /scan, /tf, /tf_static, /map, /joint_states, /__NAME__/imu,
+                 /__NAME__/camera/front/image_raw/compressed, /__NAME__/camera/front/camera_info, /amcl_pose, /plan,
+                 /cmd_vel, /robots_sim/task, /robots_sim/claim]
+  allow_actions: [/navigate_to_pose, /navigate_through_poses, /follow_path, /spin, /backup, /wait]
+  # Never edit this list down: ground truth and simulator control must not be visible to a controller.
+  deny_patterns: ["ground_truth", "^/get_entit", "^/set_entity", "^/reset_simulation", "^/set_simulation_state",
+                  "^/spawn_entit", "^/delete_entity", "^/step_simulation", "^/simulate_steps", "^/load_world",
+                  "^/robots_sim/sim/"]

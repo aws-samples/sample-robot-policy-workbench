@@ -1,0 +1,15 @@
+# A scripted pick-and-place expert for the SO-101 (kind policy, privileged): it reads the true object poses of the
+# MuJoCo world, so it runs only on the MuJoCo engine (ENGINE=mujoco). It demonstrates a place task (PickOrange): record
+# its runs as a LeRobot dataset to train a policy that sees only the cameras and the joints.
+#   rs run so101 --scene leisaac_kitchen_orange --task pick_orange --component examples/components/pick_place_expert \
+#      --param ENGINE=mujoco --episodes 20 --wait
+name: pick_place_expert
+kind: policy
+entrypoint: pick_place_expert.policy:make_policy
+robots: [so101]
+privileged: true
+# noise_deg > 0: DART (executes the plan plus joint noise, records the clean plan as the label).
+# With a model on the run (model: <catalog model>): DAgger (the model drives, beta = share of 1 s segments the expert
+# drives, the expert's action from the visited state is the label). closed_loop: the expert works from the measured state.
+params: {open_deg: 70.0, approach_m: 0.08, lift_m: 0.10, carry_m: 0.12, release_m: 0.065,
+         noise_deg: 0.0, noise_hold_s: 0.4, beta: 0.0, segment_s: 1.0, closed_loop: false, seed: 0}

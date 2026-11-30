@@ -1,0 +1,6 @@
+# The smallest arm policy (kind policy). Run it: rs local run examples/components/hold_pose
+name: hold_pose
+kind: policy
+entrypoint: hold_pose.policy:make_policy
+robots: [so101]
+params: {gain: 1.0}

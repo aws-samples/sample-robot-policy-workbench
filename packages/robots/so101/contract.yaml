@@ -1,0 +1,26 @@
+# Plane-1 robot I/O contract for the SO-101 arm + what a controller may touch.
+# Consumed by: the sim adapter (what to publish/serve), the control stack (what to bind), the runtime audit.
+robot_io:
+  provides:                       # world provider (sim adapter or the real arm's driver) -> control
+    - {name: /clock, type: rosgraph_msgs/msg/Clock, profile: core}
+    - {name: /so101/joint_states, type: sensor_msgs/msg/JointState, profile: core, note: "radians, USD joint order"}
+    - {name: /so101/camera/front/image_raw/compressed, type: sensor_msgs/msg/CompressedImage, profile: sensors}
+    - {name: /so101/camera/front/camera_info, type: sensor_msgs/msg/CameraInfo, profile: sensors}
+    - {name: /so101/camera/wrist/image_raw/compressed, type: sensor_msgs/msg/CompressedImage, profile: sensors}
+    - {name: /so101/camera/wrist/camera_info, type: sensor_msgs/msg/CameraInfo, profile: sensors}
+  consumes:                       # control -> world provider
+    - {name: /so101/joint_trajectory, type: trajectory_msgs/msg/JointTrajectory, profile: manipulator,
+       note: "position targets, one point per physics step (time_from_start is informational); a new trajectory replaces the old one"}
+  services:
+    - {name: /so101/estop, type: std_srvs/srv/Trigger, profile: core}
+    - {name: /so101/estop_reset, type: std_srvs/srv/Trigger, profile: core}
+
+controller:
+  allow_topics: [/clock, /so101/joint_states, /so101/camera/front/image_raw/compressed, /so101/camera/front/camera_info,
+                 /so101/camera/wrist/image_raw/compressed, /so101/camera/wrist/camera_info, /so101/joint_trajectory,
+                 /robots_sim/task, /robots_sim/claim]
+  allow_actions: []
+  # Nothing on the robot graph may match these: ground truth and simulator control live on another domain.
+  deny_patterns: ["ground_truth", "^/get_entit", "^/set_entity", "^/reset_simulation", "^/set_simulation_state",
+                  "^/spawn_entit", "^/delete_entity", "^/step_simulation", "^/simulate_steps", "^/load_world",
+                  "^/robots_sim/sim/"]

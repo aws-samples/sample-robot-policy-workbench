@@ -1,0 +1,14 @@
+# Scene package: __NAME__ (manipulation). Created by scripts/new_package.py from templates/scene_manipulation.
+# Field reference: docs/extending.md#sceneyaml-manipulation. Reference package: packages/scenes/leisaac_kitchen_orange.
+name: __NAME__
+display_name: "__DISPLAY__"
+description: "One sentence for the web app."
+kind: manipulation
+stage: scene.usda
+spawns:                             # where the arm is bolted: world position (m) and yaw (rad)
+  arm_mount: {x: 0.0, y: 0.0, z: 0.8, yaw: 0.0}
+# Tracked objects: rigid bodies in the stage. The simulator records their true positions (ground truth only, the
+# controller never sees them) and places them between episodes. pose = where the stage puts them.
+objects:
+  - {name: Cube, prim: /World/Scene/Cube, role: item, mass: 0.1, pose: {xyz: [0.3, 0.0, 0.82], quat_wxyz: [1, 0, 0, 0]}}
+  - {name: Bin, prim: /World/Scene/Bin, role: container, mass: 0.5, pose: {xyz: [0.3, 0.25, 0.8], quat_wxyz: [1, 0, 0, 0]}}

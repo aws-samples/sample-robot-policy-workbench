@@ -1,0 +1,35 @@
+# Files of MasterProject2026/pick-orange-mimic at commit 176bbb107759f021d4dc129dffeff2a8bb6b8b3b that LeRobot loads (scripts/add_hf_model.py)
+# local: false = mirrored into the data bucket inside the AWS account at publish, never downloaded here
+assets:
+- name: config.json
+  url: https://huggingface.co/MasterProject2026/pick-orange-mimic/resolve/176bbb107759f021d4dc129dffeff2a8bb6b8b3b/config.json
+  sha256: 5fd3c61b8470ef5e7dadecb49b6858c4abc046b978a44030982ecb396e6bb685
+  dest: fetched/
+  licence: apache-2.0
+- name: model.safetensors
+  url: https://huggingface.co/MasterProject2026/pick-orange-mimic/resolve/176bbb107759f021d4dc129dffeff2a8bb6b8b3b/model.safetensors
+  sha256: 5f8f4365049dc59ee547c3dda2d61ed7299bf2ffa31f00cc581180bc309e53fd
+  dest: fetched/
+  licence: apache-2.0
+  local: false
+  size: 906712520
+- name: policy_postprocessor.json
+  url: https://huggingface.co/MasterProject2026/pick-orange-mimic/resolve/176bbb107759f021d4dc129dffeff2a8bb6b8b3b/policy_postprocessor.json
+  sha256: 2b78bb742065288df2ec63b0ee35f97a1f6950171cf2272f7e34b1fe3873b17b
+  dest: fetched/
+  licence: apache-2.0
+- name: policy_postprocessor_step_0_unnormalizer_processor.safetensors
+  url: https://huggingface.co/MasterProject2026/pick-orange-mimic/resolve/176bbb107759f021d4dc129dffeff2a8bb6b8b3b/policy_postprocessor_step_0_unnormalizer_processor.safetensors
+  sha256: 163cb7963709d509d0892ff44a245c01a6fbd62b8ae92f2bdc9e5243106b3199
+  dest: fetched/
+  licence: apache-2.0
+- name: policy_preprocessor.json
+  url: https://huggingface.co/MasterProject2026/pick-orange-mimic/resolve/176bbb107759f021d4dc129dffeff2a8bb6b8b3b/policy_preprocessor.json
+  sha256: 25c548dac342e0e9d6ee57ce604fe0b27f1b52fa6a879aa67bec46024122c196
+  dest: fetched/
+  licence: apache-2.0
+- name: policy_preprocessor_step_5_normalizer_processor.safetensors
+  url: https://huggingface.co/MasterProject2026/pick-orange-mimic/resolve/176bbb107759f021d4dc129dffeff2a8bb6b8b3b/policy_preprocessor_step_5_normalizer_processor.safetensors
+  sha256: 163cb7963709d509d0892ff44a245c01a6fbd62b8ae92f2bdc9e5243106b3199
+  dest: fetched/
+  licence: apache-2.0

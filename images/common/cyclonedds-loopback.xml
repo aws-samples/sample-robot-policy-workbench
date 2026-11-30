@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- CycloneDDS: loopback only, unicast discovery. Used by every robots-sim container.
+     In one ECS task (awsvpc) or with docker host networking the containers share `lo`, so one task's ROS graph is
+     isolated from every other task's, and nothing leaves the task's network namespace (no multicast in a VPC anyway).
+     MaxAutoParticipantIndex is raised from the default 9: each ROS process is one participant, and a Nav2 stack plus
+     the sim, runner and recorder exceed nine ("Failed to find a free participant index"). -->
+<CycloneDDS xmlns="https://cdds.io/config">
+  <Domain Id="any">
+    <General>
+      <Interfaces>
+        <NetworkInterface name="lo" multicast="false"/>
+      </Interfaces>
+      <AllowMulticast>false</AllowMulticast>
+      <MaxMessageSize>65500B</MaxMessageSize>
+    </General>
+    <Discovery>
+      <ParticipantIndex>auto</ParticipantIndex>
+      <MaxAutoParticipantIndex>100</MaxAutoParticipantIndex>
+      <Peers>
+        <Peer address="127.0.0.1"/>
+      </Peers>
+    </Discovery>
+  </Domain>
+</CycloneDDS>

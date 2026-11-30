@@ -1,0 +1,41 @@
+# Test fixture: a locomotion policy bundle's package layout (model.yaml, env.yaml, IO_descriptors.yaml, agent.yaml,
+# BUNDLE.json) with a placeholder policy.pt. The tests copy it into a packages tree; no policy ships with robots-sim.
+name: spot_fixture
+display_name: "Spot locomotion (test fixture)"
+description: >-
+  A test fixture with the layout of a Spot locomotion bundle trained with the isaaclab_spot_flat recipe.
+policy_type: isaaclab_locomotion
+robots:
+- quadruped
+tasks: []
+source:
+  training: fixture
+  recipe: isaaclab_spot_flat
+  task: IsaacContrib-Velocity-Flat-Spot
+  rl_library: rsl_rl
+  presets: physics=isaacsim_physx
+  revision: null
+  url: null
+  hub: null
+licence: "bsd-3-clause (policy); trained with NVIDIA Isaac Sim under the NVIDIA Omniverse licence"
+weights: "."
+bundle:
+  files: [policy.pt, env.yaml, IO_descriptors.yaml, agent.yaml, BUNDLE.json]
+  sha256: {"policy.pt": "35f59d05e8060f35fefad71f0e6995f7952697453fea3341dac0a1f51277e5ee", "env.yaml": "b495ce5f1c5b87018b0500f355550a7aa2bb2998c4adb4b586a70cd13997950f", "IO_descriptors.yaml": "5e23813a25a102c125d23492bbfa5a357729ec7c34bd90992ef895631b6e4860", "agent.yaml": "c163779fc9f897bf5eeaccc723f812ba8972d7d7bbefab558defea6b5ab13ed4"}
+  source_run: "2026-11-18_11-38-55"
+interface:
+  kind: isaaclab_policy
+  command: "planar velocity [vx, vy, wz]"
+inference:
+  engine: physx
+training:
+  framework: isaaclab 3.0.0
+  recipe: isaaclab_spot_flat
+  iterations: 4000
+  num_envs: 4096
+  seed: 42
+  instance_type: ml.g7e.2xlarge
+reported:
+  result: "mean reward 0.8 -> 291.3 over 4000 iterations"
+  setting: "training reward in Isaac Lab; parity and a 3-episode simulated run in design §5.11"
+  source: "robots-sim design §5.11"

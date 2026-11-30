@@ -1,0 +1,84 @@
+# Robot package: rover (wheeled, differential drive). Read by the sim adapter, the control stack, the runner and the
+# audit. Capability profiles: core + base:wheeled + sensors (2D lidar, camera, IMU).
+#
+# Asset choice: NVIDIA Nova Carter, the AMR NVIDIA's own Isaac Sim Nav2 samples use. (The Clearpath Jackal assets in
+# the 6.2 library were tried first and rejected: their wheel collision cylinders do not roll in a referenced stage —
+# measured with the wheels at target speed and the base not moving.)
+name: rover
+display_name: "Rover — NVIDIA Nova Carter (differential-drive AMR)"
+description: >-
+  Differential-drive warehouse AMR with a 2D lidar, a forward RGB camera and an IMU. Drives through /cmd_vel; the
+  sim adapter plays the role of the motor controller (wheel kinematics, encoder odometry with drift).
+asset_note: >-
+  Robot USD from the Isaac Sim 6.2 asset library (Isaac/Robots/NVIDIA/NovaCarter, see the LICENSE file in that
+  folder). Referenced from the asset root at run time; not redistributed by this package. The asset's own RTX
+  sensors are not used (no render products are created for them); the package's sensor models below are.
+namespace: rover
+profiles: [core, base_wheeled, sensors]
+
+sim:
+  usd: Isaac/Robots/NVIDIA/NovaCarter/nova_carter.usd   # relative to the Isaac Sim asset root
+  base_link_prim: chassis_link                          # articulation root link == base_link (relative to the robot prim)
+  spawn_z: 0.02
+  physics_dt: 0.01                                      # 100 Hz physics (NVIDIA's Nova Carter samples run at 60 Hz)
+  render_dt: 0.05                                       # 20 Hz control frames (5 physics substeps per frame)
+
+base:
+  type: wheeled
+  kinematics: diff            # diff | skid
+  wheel_radius: 0.14
+  track_width: 0.4132
+  slip_factor: 1.0
+  left_joints: [joint_wheel_left]
+  right_joints: [joint_wheel_right]
+  wheel_damping: 1.0e7        # velocity drive (stiffness 0)
+  max_linear: 1.0
+  max_angular: 1.5
+  cmd_timeout_s: 0.5
+
+sensors:
+  lidar:
+    name: lidar
+    frame: lidar_link
+    topic: /scan
+    rate_hz: 10
+    beams: 360
+    range_min: 0.15
+    range_max: 12.0
+    mount: [0.05, 0.0, 0.30, 0.0, 0.0, 0.0]          # x y z roll pitch yaw in base_link
+  cameras:
+    - name: front
+      frame: front_camera_link
+      rate_hz: 5
+      width: 320
+      height: 240
+      hfov_deg: 90
+      jpeg_quality: 80
+      mount: [0.22, 0.0, 0.66, 0.0, 0.12, 0.0]       # above the body (top at 0.55 m): inside the asset's sensor housing the camera renders through its glass
+  imu:
+    frame: imu_link
+    rate_hz: 50
+    mount: [-0.2, 0.0, 0.25, 0.0, 0.0, 0.0]
+
+odometry:
+  rate_hz: 50
+  linear_noise: 0.02          # relative 1-sigma on distance travelled
+  angular_noise: 0.02         # relative 1-sigma on yaw change
+
+footprint:
+  # base_link is at the drive-wheel axle; the body extends backwards over the casters
+  polygon: [[0.14, 0.26], [0.14, -0.26], [-0.61, -0.26], [-0.61, 0.26]]
+  radius: 0.67                # circumscribed (farthest polygon corner 0.663 m)
+
+safety:
+  max_tilt_rad: 0.8           # roll/pitch beyond this = tipped over (incident)
+  fall_height: null
+
+# LeRobot v3 dataset export (design §5.8): odometry (what the robot believes, with drift) and /cmd_vel, at the
+# camera's rate
+dataset:
+  robot_type: nova_carter
+  fps: 5
+  state: {source: odometry, topic: /odom}
+  action: {source: twist, topic: /cmd_vel}
+  cameras: [front]

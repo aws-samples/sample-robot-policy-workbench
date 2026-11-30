@@ -1,0 +1,104 @@
+# Topology T2 (design §5.3): the simulation task's containers on ONE GPU host (dev box).
+# Host networking: they share the host's loopback, exactly like the containers of one ECS task (awsvpc) share the
+# task's; CycloneDDS is pinned to loopback in every image. The control stack has its own DDS domain
+# (CONTROL_DOMAIN_ID) and reaches the robot's (ROS_DOMAIN_ID) only through the plane-1 bridge pair (design §3.8):
+# `bridge` (robot side, listens on BRIDGE_PORT) and the control container's own bridge (connects to it). Use unique
+# ROS_DOMAIN_ID / CONTROL_DOMAIN_ID / SIM_CONTROL_DOMAIN_ID / BRIDGE_PORT / CONTROL_PORT per concurrent stack.
+#
+#   ROBOT=rover CONTROLLER=nav2_waypoints EPISODES=2 docker compose -f infrastructure/compose/docker-compose.yml up
+#
+# Data: ./packages is mounted read-only (no S3 needed); ground truth goes to $TRACE_DIR (sim + runner only). Without
+# DATA_BUCKET the control stack keeps its recordings on its disk and the runner its verdicts and traces on its own:
+# both are mounted at $ARTIFACTS_DIR here only for convenience (one ep-NNN/ per episode, the LeRobot export's local
+# source); they never read each other's files. Without RUNS_TABLE the runner logs verdicts.
+x-common-env: &common
+  ROBOT: ${ROBOT:-rover}
+  SCENE: ${SCENE:-warehouse_demo}
+  ROS_DOMAIN_ID: ${ROS_DOMAIN_ID:-0}
+  SIM_CONTROL_DOMAIN_ID: ${SIM_CONTROL_DOMAIN_ID:-77}
+  AWS_REGION: ${AWS_REGION:-eu-west-2}
+  BRIDGE_USER: robots-sim
+  BRIDGE_PASSWORD: ${BRIDGE_PASSWORD:-dev-only-bridge-password}
+  CONTROL_TOKEN: ${CONTROL_TOKEN:-dev-only-control-token}
+
+services:
+  sim:
+    image: ${SIM_IMAGE:-robots-sim/sim:dev}
+    network_mode: host
+    environment:
+      <<: *common
+      SIM_RTF: ${SIM_RTF:-1.0}
+      SIM_RENDER_EVERY_FRAME: ${SIM_RENDER_EVERY_FRAME:-1}
+      # every driver capability, ngx included: RTX's denoiser needs it (a narrower list renders raw path-traced noise)
+      NVIDIA_DRIVER_CAPABILITIES: all
+    volumes:
+      - ../../packages:/packages:ro
+      - ${TRACE_DIR:-/tmp/robots-sim/trace}:/trace
+      - ${CACHE_DIR:-/var/robots-sim/cache}/main:/isaac-sim/.cache
+      - ${CACHE_DIR:-/var/robots-sim/cache}/computecache:/isaac-sim/.nv/ComputeCache
+      - ${CACHE_DIR:-/var/robots-sim/cache}/kit:/isaac-sim/kit/cache
+    deploy:
+      resources:
+        reservations:
+          devices: [{driver: nvidia, count: 1, capabilities: [gpu]}]
+    stop_grace_period: 30s
+
+  bridge:                                      # robot side of the plane-1 bridge, on the robot's DDS domain
+    image: ${RUNNER_IMAGE:-robots-sim/runner:dev}
+    network_mode: host
+    init: true
+    environment:
+      <<: *common
+      RUNNER_MODULE: robots_sim_contracts.bridge
+      BRIDGE_SIDE: robot
+      BRIDGE_LISTEN: tcp/127.0.0.1:${BRIDGE_PORT:-7447}
+    volumes:
+      - ../../packages:/packages:ro
+    stop_grace_period: 5s
+
+  control:
+    image: ${CONTROL_IMAGE:-robots-sim/control:dev}
+    network_mode: host
+    environment:
+      <<: *common
+      ROS_DOMAIN_ID: ${CONTROL_DOMAIN_ID:-1}
+      BRIDGE_CONNECT: tcp/127.0.0.1:${BRIDGE_PORT:-7447}
+      CONTROL_PORT: ${CONTROL_PORT:-8082}
+      PACKAGES_DIR: /packages
+      FETCH_PACKAGES: "0"
+      # with a bucket, the control stack uploads its own recordings (it needs AWS credentials: the instance role)
+      RUN_ID: ${RUN_ID:-local}
+      DATA_BUCKET: ${DATA_BUCKET:-}
+      CONTROLLER: ${CONTROLLER:-nav2_waypoints}
+      MODEL: ${MODEL:-}
+      RECORD_VIDEO: ${RECORD_VIDEO:-1}
+      RECORD_DATASET: ${RECORD_DATASET:-0}     # 1: bag what the LeRobot export reads (an arm's cameras)
+      AGENT_MODEL_ID: ${AGENT_MODEL_ID:-}
+    volumes:
+      - ../../packages:/packages:ro
+      - ${ARTIFACTS_DIR:-/tmp/robots-sim/artifacts}:/var/lib/robots-sim/artifacts
+    # the same GPU as the simulator: VLA control stacks (controller.yaml runtime: vla) infer on it
+    deploy:
+      resources:
+        reservations:
+          devices: [{driver: nvidia, count: 1, capabilities: [gpu]}]
+    stop_grace_period: 30s
+
+  runner:
+    image: ${RUNNER_IMAGE:-robots-sim/runner:dev}
+    network_mode: host
+    depends_on: [sim, bridge, control]
+    environment:
+      <<: *common
+      RUN_ID: ${RUN_ID:-local}
+      TASK: ${TASK:-waypoint_nav}
+      CONTROLLER: ${CONTROLLER:-nav2_waypoints}
+      CONTROL_URL: http://127.0.0.1:${CONTROL_PORT:-8082}
+      EPISODES: ${EPISODES:-1}
+      SEED: ${SEED:-0}
+      RUNS_TABLE: ${RUNS_TABLE:-}
+      DATA_BUCKET: ${DATA_BUCKET:-}
+    volumes:
+      - ../../packages:/packages:ro
+      - ${TRACE_DIR:-/tmp/robots-sim/trace}:/trace
+      - ${ARTIFACTS_DIR:-/tmp/robots-sim/artifacts}:/tmp/robots-sim/artifacts

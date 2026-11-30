@@ -1,0 +1,36 @@
+{
+  "name": "robots-sim",
+  "display_name": "robots-sim: robot simulation, evaluation and training",
+  "description": "Runs robot policies in Isaac Sim or MuJoCo on seeded, ground-truth-scored episodes; records, imports and mixes LeRobot datasets; imports Hugging Face checkpoints; fine-tunes models on SageMaker. The AI Researcher uses it through the rs command as its own robots-sim user.",
+  "cost_note": "Every call that spends money returns an estimate and, when it finishes, its cost; both count against the project budget. Typical: a 20-episode MuJoCo evaluation $0.10-1.00, a fine-tuning job a few dollars.",
+  "web_url": "__WEB_URL__",
+  "provider": {
+    "type": "cognito-user",
+    "user_pool_id": "__USER_POOL_ID__",
+    "client_id": "__CLIENT_ID__",
+    "region": "__REGION__",
+    "groups": ["automation"],
+    "username_prefix": "ar-"
+  },
+  "client": {
+    "wheels": ["client/*.whl"],
+    "commands": ["rs"],
+    "env": {
+      "ROBOTS_SIM_API_URL": "__API_URL__",
+      "ROBOTS_SIM_CLIENT_ID": "__CLIENT_ID__",
+      "ROBOTS_SIM_REGION": "__REGION__",
+      "ROBOTS_SIM_USER": "{username}",
+      "ROBOTS_SIM_PASSWORD_PARAM": "{password_param}",
+      "BASH_DEFAULT_TIMEOUT_MS": "14400000",
+      "BASH_MAX_TIMEOUT_MS": "14400000"
+    }
+  },
+  "skill": "skill/",
+  "cost": {"type": "poll", "command": "rs costs --json", "since_arg": "--since", "final_field": "finalUsd", "active_field": "activeUsd"},
+  "hooks": {
+    "health": "rs get /v1/me",
+    "on_stop": "rs cancel --mine",
+    "on_budget_exhausted": "disable-user",
+    "on_delete": "delete-user"
+  }
+}

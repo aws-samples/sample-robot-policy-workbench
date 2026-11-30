@@ -1,0 +1,8 @@
+# A GPU component (runtime vla: PyTorch, LeRobot on the GPU control host): reports the GPU it got and holds the arm.
+# A starting point for a learned policy in PyTorch. Run it:
+#   rs run so101 --scene so101_table_lift --task lift_cube --component examples/components/torch_probe --episodes 1
+name: torch_probe
+kind: policy
+entrypoint: torch_probe.policy:make_policy
+robots: [so101]
+runtime: vla

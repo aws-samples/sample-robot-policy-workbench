@@ -1,0 +1,113 @@
+# Registry entry (robots-sim addition): SmolVLA fine-tuned from the robot-pretrained lerobot/smolvla_base, lerobot 0.6.1
+# policy type "smolvla". This is the recipe the published LeIsaac PickOrange models used (wsagi/SmolVLA-PickOrange:
+# --policy.path=lerobot/smolvla_base, batch 8, lr 1e-4, 15k steps). Compare smolvla.yaml, which trains the action expert
+# from scratch on the SmolVLM2 backbone only (licence-clean, but without the base's robot pretraining).
+name: smolvla_base
+display_name: SmolVLA fine-tuned from lerobot/smolvla_base (robot-pretrained action expert)
+tier: 1
+status: smoke-tested       # robots-sim: 2-step CPU fine-tune with lerobot 0.6.1 + reload through the control stack (design.md §5.10)
+deliverable: false
+lerobot_type: smolvla
+precision: fp32_masters_bf16_autocast   # as smolvla.yaml: trainable expert in fp32 masters, bf16 autocast, frozen VLM stays bf16
+base_checkpoint: lerobot/smolvla_base
+hub_artifacts:
+  - repo: lerobot/smolvla_base
+    revision: 5e8d12a6e2975b0e5e5fce7c8caf47c371d257b6   # pragma: allowlist secret
+    role: base_policy
+    gated: false
+  - repo: HuggingFaceTB/SmolVLM2-500M-Video-Instruct     # the base's vlm_model_name: config, processor and tokenizer  # pragma: allowlist secret
+    revision: 7b375e1b73b11138ff12fe22c8f2822d8fe03467   # = smolvla.yaml and the control image (fetch_models.py)  # pragma: allowlist secret
+    role: vlm_backbone_and_tokenizer
+    gated: false
+requires_flat_action_names: false
+requires_language: true
+max_action_dim: 32
+camera_mapping_required: true    # the base's input features are observation.images.camera1..3; the dataset's cameras are
+                                 # mapped onto them in info.json order (--rename_map=${CAMERA_RENAME_MAP}, dataset_env.py).
+                                 # lerobot saves the map in the preprocessor: the model takes the dataset's keys at inference.
+                                 # Up to 3 cameras; missing slots are ignored (empty_cameras 0).
+max_cameras: 3
+smoke_candidate: true
+stub_reason: null
+
+licence:
+  class: unknown
+  spdx: Apache-2.0 (Hub tag only)
+  url: https://huggingface.co/lerobot/smolvla_base
+  commercial_use: unknown
+  weights_fetched_by: job
+  gated: false
+  requires_accept: true
+  requires_approval: false
+  verified_on: "2026-11-13"
+  notice: >-
+    Fine-tuned from lerobot/smolvla_base (lerobot 0.6.1, Apache-2.0 code). The base checkpoint's Hub card carries a
+    license:apache-2.0 tag but the repository has no LICENSE file and no statement about the terms of its pretraining
+    data (community SO-100 datasets, most carrying the Apache-2.0 tag their upload tool applies by default). The fine-tune
+    inherits whatever terms bind the base; the licence class is therefore "unknown" and needs your acknowledgement.
+    The backbone HuggingFaceTB/SmolVLM2-500M-Video-Instruct is Apache-2.0.
+
+hardware:
+  vram_gb: 12                # as smolvla.yaml (same architecture and trainable parameters); not measured separately
+  min_gpu_memory_gb: 24
+  checkpoint_gb: 3
+  hub_gb: 3                  # smolvla_base (0.9 GB) + SmolVLM2 (2 GB)
+  instance_types: [ml.g7e.2xlarge, ml.g7e.4xlarge, ml.g6e.4xlarge, ml.g6e.2xlarge, ml.g6e.xlarge, ml.g5.4xlarge]   # g7e (RTX PRO 6000, 96 GB) first: the eu-west-2 default
+  step_rate:
+    L40S: 4.77               # ESTIMATE: smolvla.yaml's measured rate (same model, batch 16); the smoke job re-measures it
+
+defaults:
+  steps: 20000
+  batch_size: 16
+  chunk: 50                  # the base's chunk_size (not overridden: it is part of the pretrained expert)
+  save_freq: 5000
+  log_freq: 200
+  seed: 1000
+
+train:
+  argv:
+    - --policy.path=lerobot/smolvla_base       # resolved offline from the staged hub channel (refs/main -> the pinned commit)
+    - --dataset.repo_id=${REPO_ID}
+    - --dataset.root=${DS_ROOT}
+    - --dataset.episodes=${TRAIN_EPS}
+    - --rename_map=${CAMERA_RENAME_MAP}
+    - --policy.use_amp=true
+    - --policy.device=${DEVICE}
+    - --policy.push_to_hub=false
+    - --batch_size=${BATCH}
+    - --steps=${STEPS}
+    - --save_freq=${SAVE_FREQ}
+    - --log_freq=${LOG_FREQ}
+    - --num_workers=${NUM_WORKERS}
+    - --seed=${SEED}
+    - --output_dir=${LR_OUT}
+    - --job_name=${JOB_NAME}
+    - --wandb.enable=false
+  optional_argv:
+    - when: VIDEO_BACKEND
+      arg: "--dataset.video_backend=${VIDEO_BACKEND}"
+      after: "--dataset.episodes"
+  scheduler: cosine_decay_with_warmup   # the base's preset: warmup 1000, decay 30000; auto-scales when --steps < 30000
+  forbidden_flags:
+    - --dataset.video_backend=torchcodec
+    - --policy.dtype=bfloat16
+    - --policy.dtype=float16
+    - --policy.train_expert_only=false       # see smolvla.yaml: unfreezing the bf16 VLM discards small AdamW updates
+    - --policy.chunk_size                    # the pretrained expert's chunk is fixed
+
+eval:
+  policy_arg: smolvla
+  n_samples: 4
+  history_frames: 1
+
+smoke:
+  steps: 200
+  log_freq: 50
+
+serving:
+  frames_per_camera: 1
+  action_space: absolute joint positions (MEAN_STD normalised with the dataset's statistics)
+  control_rate: dataset fps
+  notes: >-
+    The checkpoint's preprocessor renames the dataset's camera keys to the base's camera1..N slots, so send the dataset's
+    keys. Language prompt required: send the byte-identical task string used in training.

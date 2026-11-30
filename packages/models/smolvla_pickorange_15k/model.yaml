@@ -1,0 +1,52 @@
+# Model package: smolvla_pickorange_15k. Created by scripts/add_hf_model.py from wsagi/SmolVLA-PickOrange@c8c3318dba152b0ba671ff07b4314418d5aa4b4a.
+# Every file is pinned by commit and SHA-256 (assets.yaml); publishing fetches them into fetched/.
+# interface.prompt: 'task' = the task's instruction (pick_orange's equals the training prompt
+# 'Grab orange and place into plate'), or a fixed string the model was trained with.
+name: smolvla_pickorange_15k
+display_name: SmolVLA-PickOrange, 15k steps (wsagi)
+description: 'SmolVLA (450M; SmolVLM2-500M backbone + action expert) fine-tuned by wsagi on LeIsaac''s 60 PickOrange
+  teleoperation demonstrations, full-parameter, 15k steps: the author''s sweep best. The model the smolvla control
+  stack has run so far.'
+policy_type: smolvla
+robots:
+- so101
+tasks:
+- pick_orange
+source:
+  hub: wsagi/SmolVLA-PickOrange
+  branch: null
+  revision: c8c3318dba152b0ba671ff07b4314418d5aa4b4a
+  url: https://huggingface.co/wsagi/SmolVLA-PickOrange/tree/c8c3318dba152b0ba671ff07b4314418d5aa4b4a
+licence: apache-2.0
+weights: fetched
+interface:
+  cameras:
+    front: observation.images.front
+    wrist: observation.images.wrist
+  state:
+    dim: 6
+    units: motor
+  action:
+    dim: 6
+    units: motor
+  image_shape:
+  - 3
+  - 480
+  - 640
+  prompt: task
+inference:
+  action_steps: 50
+  step_s: 0.016666666666666666
+training:
+  base_model: lerobot/smolvla_base
+  datasets:
+  - LightwheelAI/leisaac-pick-orange
+  episodes: 60
+  steps: 15000
+  framework: lerobot
+  notes: batch 8, lr 1e-4; 30k steps in total, the later checkpoints overfit
+reported:
+  result: 8/15 oranges, 2/5 full rounds (5 rounds x 3 oranges)
+  setting: 'author''s evaluation: LeIsaac on Isaac Sim 5.1, RTX 4090, policy server, 120 s episodes'
+  robots_sim: 12/27 oranges, 2/9 full rounds on Isaac Sim 6.2 (design.md §14)
+  source: https://huggingface.co/wsagi/SmolVLA-PickOrange

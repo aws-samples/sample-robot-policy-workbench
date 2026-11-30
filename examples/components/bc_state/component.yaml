@@ -1,0 +1,10 @@
+# A recipe from a folder (kind recipe): train() fits a model on a robots-sim dataset in a SageMaker job; make_policy()
+# runs the trained model. Train it:
+#   rs train component --component examples/components/bc_state --dataset <dataset id> --model-name my_bc --wait
+# then run the model:  rs run so101 --scene so101_table_lift --task lift_cube --model my_bc
+name: bc_state
+kind: recipe
+entrypoint: bc_state.train:train
+policy: bc_state.policy:make_policy
+robots: [so101]
+params: {ridge: 1.0e-3}

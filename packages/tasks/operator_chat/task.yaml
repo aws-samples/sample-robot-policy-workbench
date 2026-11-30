@@ -1,0 +1,24 @@
+# Task package: an operator chats with the robot's agent while the simulation runs. There is no fixed goal, so
+# a session is judged on safety only (no collision, no fall) from ground truth, and reports which named map
+# locations the robot actually reached. Needs a control stack that uses a language model.
+name: operator_chat
+display_name: "Chat with the robot (operator session)"
+description: "Interactive session: talk to the robot's agent turn by turn; safety and visited places are measured from ground truth."
+compatible_profiles: [base_wheeled, base_legged]
+interactive: true
+requires_llm: true
+instruction: "Operator chat session."
+timeout_s: 3600            # simulated seconds; the session also ends on /end or after the idle timeout
+idle_timeout_s: 900        # wall seconds without an operator message
+success:
+  waypoint_tolerance_m: 0.75
+  ordered: false
+  heading_tolerance_rad: null
+  max_collisions: 0
+  allow_fall: false
+instances:
+  spawn: dock
+  candidates: []
+  waypoints_per_instance: 0
+  start_noise_m: 0.0
+  start_noise_rad: 0.0

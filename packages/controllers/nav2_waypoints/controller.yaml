@@ -1,0 +1,10 @@
+# Controller package: deterministic baseline. Sends each waypoint to Nav2 (NavigateToPose) in order, with one retry.
+name: nav2_waypoints
+display_name: "Nav2 waypoint follower (scripted baseline)"
+description: "Deterministic baseline controller: one NavigateToPose goal per waypoint, one retry on failure."
+entrypoint: robots_sim_control.controllers.nav2_waypoints
+compatible_profiles: [base_wheeled, base_legged]
+requires: [nav2]
+uses_llm: false
+# its own control task (design §3.8): Nav2 + recorders fit the CPU family (Fargate)
+host: {family: cpu, memory_mib: 4096}

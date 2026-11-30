@@ -1,0 +1,20 @@
+# Task package: waypoint navigation. The controller gets the instruction + the ordered list of named locations
+# (with their map coordinates, as an operator would annotate them); scoring uses ground truth only.
+name: waypoint_nav
+display_name: "Waypoint navigation"
+description: "Drive to an ordered list of named map locations; success = every waypoint reached in order, no incidents."
+compatible_profiles: [base_wheeled, base_legged]
+instruction: "Visit these locations in this order: {waypoints}. Tell me when you are done."
+timeout_s: 360            # simulated seconds per episode
+success:
+  waypoint_tolerance_m: 0.75
+  ordered: true
+  heading_tolerance_rad: null
+  max_collisions: 0
+  allow_fall: false
+instances:
+  spawn: dock
+  candidates: [aisle_ab_west, aisle_ab_east, aisle_bc_east, aisle_bc_mid, aisle_bc_west, loading_bay, north_corner, south_corner]
+  waypoints_per_instance: 3
+  start_noise_m: 0.15       # domain randomisation of the start pose (position)
+  start_noise_rad: 0.15     # ... and heading

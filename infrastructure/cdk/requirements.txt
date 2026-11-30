@@ -1,0 +1,9 @@
+aws-cdk-lib==2.275.0
+constructs==10.8.1
+# infrastructure/scripts/*.py (publish_packages, smoke_test_api, ...) run from this venv too
+boto3==1.44.0
+pyyaml==6.0.3
+# publish_packages.py: 3D previews (USD -> GLB, contracts/robots_sim_contracts/usd_preview.py)
+usd-core==25.11
+numpy==2.4.6
+pillow==13.0.0

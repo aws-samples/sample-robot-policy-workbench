@@ -1,0 +1,28 @@
+# Plane-1 robot I/O contract for the quadruped + what a controller may touch.
+robot_io:
+  provides:
+    - {name: /clock, type: rosgraph_msgs/msg/Clock, profile: core}
+    - {name: /odom, type: nav_msgs/msg/Odometry, profile: core, note: "leg odometry with drift"}
+    - {name: /tf, type: tf2_msgs/msg/TFMessage, profile: core, note: "odom->base_link only"}
+    - {name: /quadruped/joint_states, type: sensor_msgs/msg/JointState, profile: core}
+    - {name: /scan, type: sensor_msgs/msg/LaserScan, profile: sensors}
+    - {name: /points, type: sensor_msgs/msg/PointCloud2, profile: sensors, note: "3D lidar (lidar3d)"}
+    - {name: /quadruped/imu, type: sensor_msgs/msg/Imu, profile: sensors}
+    - {name: /quadruped/camera/front/image_raw/compressed, type: sensor_msgs/msg/CompressedImage, profile: sensors}
+    - {name: /quadruped/camera/front/camera_info, type: sensor_msgs/msg/CameraInfo, profile: sensors}
+    - {name: /quadruped/camera/front/depth/image_raw/compressed, type: sensor_msgs/msg/CompressedImage, profile: sensors, note: "depth, 16-bit PNG millimetres"}
+  consumes:
+    - {name: /cmd_vel, type: geometry_msgs/msg/Twist, profile: base_legged}
+  services:
+    - {name: /quadruped/estop, type: std_srvs/srv/Trigger, profile: core}
+    - {name: /quadruped/estop_reset, type: std_srvs/srv/Trigger, profile: core}
+
+controller:
+  allow_topics: [/odom, /scan, /points, /tf, /tf_static, /map, /joint_states, /quadruped/imu,
+                 /quadruped/camera/front/image_raw/compressed, /quadruped/camera/front/depth/image_raw/compressed,
+                 /quadruped/camera/front/camera_info, /amcl_pose, /plan,
+                 /cmd_vel, /robots_sim/task, /robots_sim/claim]
+  allow_actions: [/navigate_to_pose, /navigate_through_poses, /follow_path, /spin, /backup, /wait]
+  deny_patterns: ["ground_truth", "^/get_entit", "^/set_entity", "^/reset_simulation", "^/set_simulation_state",
+                  "^/spawn_entit", "^/delete_entity", "^/step_simulation", "^/simulate_steps", "^/load_world",
+                  "^/robots_sim/sim/"]

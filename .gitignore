@@ -1,0 +1,19 @@
+__pycache__/
+*.pyc
+.venv/
+node_modules/
+web/dist/
+web/tsconfig.tsbuildinfo
+infrastructure/cdk/cdk.out/
+infrastructure/cdk/.build/
+infrastructure/cdk/cdk.context.json
+.pytest_cache/
+.DS_Store
+packages/**/fetched/
+
+semantic-review/
+wiki/
+
+# Python packaging output (pip install ./client ./contracts)
+build/
+*.egg-info/

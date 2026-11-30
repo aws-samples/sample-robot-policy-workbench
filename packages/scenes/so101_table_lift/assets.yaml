@@ -1,0 +1,12 @@
+# External assets: copied from the Isaac Sim 6.2 asset library (with every file they use) into fetched/ at publish
+# time. The same table and ground plane as Isaac Lab's lift scene (isaaclab_tasks.contrib.lift: ObjectTableSceneCfg),
+# so the cameras see in robots-sim what the RL expert saw while recording its demonstrations.
+assets:
+  - name: table
+    library: Isaac/Props/Mounts/SeattleLabTable/table_instanceable.usd
+    manifest_sha256: caedee4fc4a88e138da06b53ff00dc233a69a95ff23159007e364295a681201b
+    dest: fetched/isaac/
+  - name: ground
+    library: Isaac/IsaacLab/Environments/Grid/default_ground_plane_checker_v1/default_ground_plane.usda
+    manifest_sha256: b7620635050c87f704be8f28cea72cc71b4659823fbc820cb728422d02f1a4e8
+    dest: fetched/isaac/

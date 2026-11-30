@@ -1,0 +1,95 @@
+# Robot package: quadruped (legged). The locomotion policy runs inside the sim adapter at physics rate — as vendor
+# firmware does on a real quadruped — so the control image only ever sends /cmd_vel.
+# Capability profiles: core + base:legged + sensors (2D and 3D lidar, camera, IMU).
+name: quadruped
+display_name: "Quadruped — Boston Dynamics Spot (flat-terrain RL policy)"
+description: >-
+  Quadruped driven through /cmd_vel. The sim adapter runs NVIDIA's Isaac Lab-trained Spot flat-terrain locomotion
+  policy (PhysX artifact: 500 Hz physics, 50 Hz policy) and publishes leg odometry with drift, IMU, lidar and camera.
+asset_note: >-
+  Robot USD and locomotion policy from the Isaac Sim 6.2 asset library (Isaac/Robots/BostonDynamics/spot,
+  Isaac/Samples/Policies/Spot_Policies), loaded through isaacsim.robot.policy.examples. Referenced at run time;
+  not redistributed by this package.
+namespace: quadruped
+registry: spot        # the strands-robots description of this robot (validated against it)
+profiles: [core, base_legged, sensors]
+
+sim:
+  policy:
+    runner: isaacsim.robot.policy.examples   # RobotPolicyRunner + bundled spec
+    spec: spot                               # get_spot_spec()
+    engine: physx
+    # the policy types the simulated firmware can run instead of the bundled one: a run's 'model' picks one (design 5.11)
+    models: {policy_types: [isaaclab_locomotion]}
+  base_link_prim: body
+  spawn_z: 0.65
+  physics_dt: 0.002            # must equal the policy's training physics dt (checked at start)
+  render_dt: 0.05
+
+base:
+  type: legged
+  max_linear: 0.8
+  max_lateral: 0.0             # Nav2 drives it as a unicycle; strafing stays available to other controllers
+  max_angular: 1.0
+  cmd_timeout_s: 0.5
+  stand_settle_s: 2.0          # policy runs with a zero command this long before the robot reports ready
+
+sensors:
+  lidar:
+    name: lidar
+    frame: lidar_link
+    topic: /scan
+    rate_hz: 10
+    beams: 360
+    range_min: 0.15
+    range_max: 12.0
+    mount: [0.15, 0.0, 0.25, 0.0, 0.0, 0.0]         # on top of the body, clear of the legs
+  # a 3D lidar: 8 channels, 3 degree beams; Nav2's voxel layer marks what it sees between 0.1 and 2 m, so a low
+  # obstacle under the 2D lidar's plane (0.9 m above the floor on this robot) is avoided. A run switches it off with
+  # SENSORS_OFF=lidar3d (the 2D-only ablation)
+  lidar3d:
+    name: lidar3d
+    frame: lidar3d_link
+    topic: /points
+    rate_hz: 5
+    beams: 120
+    channels_deg: [-30, -25, -20, -15, -10, -6, -3, 0]
+    range_min: 0.3
+    range_max: 10.0
+    mount: [0.30, 0.0, 0.20, 0.0, 0.0, 0.0]
+  cameras:
+    - name: front
+      frame: front_camera_link
+      rate_hz: 5
+      width: 320
+      height: 240
+      hfov_deg: 90
+      jpeg_quality: 80
+      mount: [0.45, 0.0, 0.05, 0.0, 0.1, 0.0]
+      depth: {max_m: 10.0}      # also a depth image: 16-bit PNG millimetres on .../front/depth/image_raw/compressed
+  imu:
+    frame: imu_link
+    rate_hz: 50
+    mount: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+
+odometry:
+  rate_hz: 50
+  linear_noise: 0.04          # leg odometry drifts more than wheel encoders
+  angular_noise: 0.04
+
+footprint:
+  polygon: [[0.46, 0.25], [0.46, -0.25], [-0.46, -0.25], [-0.46, 0.25]]   # body + leg sweep (asset bbox ±0.44 x ±0.22)
+  radius: 0.53                # circumscribed
+
+safety:
+  max_tilt_rad: 1.0
+  fall_height: 0.30           # body origin below this height = fallen (incident)
+
+# LeRobot v3 dataset export (design §5.8): leg odometry (with drift) and /cmd_vel, at the camera's rate
+dataset:
+  robot_type: spot
+  fps: 5
+  state: {source: odometry, topic: /odom}
+  action: {source: twist, topic: /cmd_vel}
+  cameras: [front]
+  depth: [front]              # observation.images.front_depth: grey video of depth over [0, 10 m]

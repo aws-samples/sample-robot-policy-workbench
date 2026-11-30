@@ -1,0 +1,22 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 1
+    upAxis = "Z"
+    doc = """__DISPLAY__: a table-top scene. Reference your environment under /World/Scene (a file in the package,
+    or fetched/ from assets.yaml), and add a light if it has none. No robot: the simulator adds it at /World/Robot."""
+)
+
+def Xform "World"
+{
+    def Xform "Scene" (
+        prepend references = @./fetched/my_scene/scene.usd@
+    )
+    {
+    }
+
+    def DomeLight "Light"
+    {
+        float inputs:intensity = 3000
+    }
+}

@@ -1,0 +1,49 @@
+# Model package: smolvla_pickorange_mimic. Created by scripts/add_hf_model.py from MasterProject2026/pick-orange-mimic@176bbb107759f021d4dc129dffeff2a8bb6b8b3b.
+# Every file is pinned by commit and SHA-256 (assets.yaml); publishing fetches them into fetched/.
+# interface.prompt: 'task' = the task's instruction (pick_orange's equals the training prompt
+# 'Grab orange and place into plate'), or a fixed string the model was trained with.
+name: smolvla_pickorange_mimic
+display_name: SmolVLA pick-orange-mimic (MasterProject2026)
+description: 'SmolVLA fine-tuned by MasterProject2026 on LeIsaac''s Mimic-generated PickOrange data (Isaac Lab Mimic
+  augments teleoperated demonstrations into new ones): other demonstrations, same task, prompt and cameras.'
+policy_type: smolvla
+robots:
+- so101
+tasks:
+- pick_orange
+source:
+  hub: MasterProject2026/pick-orange-mimic
+  branch: main
+  revision: 176bbb107759f021d4dc129dffeff2a8bb6b8b3b
+  url: https://huggingface.co/MasterProject2026/pick-orange-mimic/tree/176bbb107759f021d4dc129dffeff2a8bb6b8b3b
+licence: apache-2.0
+weights: fetched
+interface:
+  cameras:
+    front: observation.images.front
+    wrist: observation.images.wrist
+  state:
+    dim: 6
+    units: motor
+  action:
+    dim: 6
+    units: motor
+  image_shape:
+  - 3
+  - 480
+  - 640
+  prompt: task
+inference:
+  action_steps: 50
+  step_s: 0.016666666666666666
+training:
+  base_model: lerobot/smolvla_base
+  datasets:
+  - LightwheelAI/leisaac-pick-orange-mimic-v0
+  episodes: 60
+  framework: lerobot
+  notes: generated (Mimic) demonstrations; its normalisation statistics differ from the teleoperated set's
+reported:
+  result: not reported
+  setting: the model card is LeRobot's template
+  source: https://huggingface.co/MasterProject2026/pick-orange-mimic

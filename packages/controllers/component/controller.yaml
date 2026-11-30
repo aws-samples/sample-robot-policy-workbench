@@ -1,0 +1,19 @@
+# Control stack for a component: code from a folder (a git repository path or an uploaded bundle). The run names the
+# bundle (component.yaml: kind, entrypoint, robots, params). A policy (kind policy) drives an arm through policy_runner and
+# strands-robots' Robot.run, like every other arm policy; a controller (kind controller) is a control stack's main() and
+# runs like a packaged stack (supervisor.controller_module picks controllers/component_controller.py for it).
+name: component
+display_name: "Component from a folder"
+description: >-
+  Runs code from a folder in a git repository or a pushed bundle: a strands-robots Policy for an arm, or a whole control
+  stack for any robot. Start it with ``rs run`` or ``rs suite`` from a component path, or pick a pushed component here.
+entrypoint: robots_sim_control.controllers.policy_runner
+runtime: policy                  # /opt/policy in the control image: strands-robots, no PyTorch
+compatible_profiles: [manipulator, base_wheeled, base_legged]   # policies drive arms; controllers any robot
+requires: []
+uses_llm: false
+host: {family: cpu, memory_mib: 4096}
+# models a recipe component trained (policy_type component): the run builds the policy from the recipe's folder
+models:
+  policy_types: [component]
+  optional: true               # a run of a component names no model

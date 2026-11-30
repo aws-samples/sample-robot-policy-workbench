@@ -1,0 +1,9 @@
+# External assets: downloaded at publish / dev time into fetched/ (git-ignored) and uploaded with the package.
+# Go2's USD as Isaac Sim's bundled locomotion-policy spec loads it (isaacsim.robot.policy.examples get_go2_spec),
+# copied from the Isaac Sim 6.2 asset library with every file it uses (the simulator still gets the robot through the
+# policy spec at run time; this copy makes the package self-contained and feeds the web app's 3D preview).
+assets:
+  - name: go2
+    library: Isaac/Robots/Unitree/Go2/go2.usd
+    manifest_sha256: a396741192d4edc84450e20c608ede60ac60cf9e53acc115741dbcafefb3121b   # every copied file + its SHA-256
+    dest: fetched/isaac/

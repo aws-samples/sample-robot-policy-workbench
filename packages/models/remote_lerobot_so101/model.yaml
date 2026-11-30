@@ -1,0 +1,23 @@
+# Model package: a LeRobot checkpoint for the SO-101 served by robots-sim's reference server
+# (robots_sim_control.serve_policy) and reached by the policy-server stack (design §5.9). It holds no weights: the
+# server has them. Its keys are serve_policy's; a run gives the server's address as POLICY_SERVER_URL.
+name: remote_lerobot_so101
+display_name: "SO-101 policy behind a server (serve_policy keys)"
+description: >-
+  Whatever LeRobot SO-101 checkpoint serve_policy serves at the run's POLICY_SERVER_URL, reached over the openpi
+  protocol. Use it to check a server and the protocol before pointing the stack at another model's server.
+policy_type: openpi_server
+robots: [so101]
+tasks: []
+licence: "the served checkpoint's"
+server:
+  url_env: POLICY_SERVER_URL
+interface:
+  cameras: {front: observation/images/front, wrist: observation/images/wrist}
+  state: {key: observation/state, dim: 6, units: motor}
+  action: {key: actions, dim: 6, units: motor}
+  prompt: task
+  prompt_key: prompt
+inference:
+  action_steps: 50
+  step_s: 0.0333

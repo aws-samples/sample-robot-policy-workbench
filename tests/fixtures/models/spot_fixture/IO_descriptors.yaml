@@ -1,0 +1,365 @@
+actions:
+- action_type: JointAction
+  clip: null
+  dtype: torch.float32
+  extras:
+    description: Joint action term that applies the processed actions to the articulation's
+      joints as position commands.
+  full_path: isaaclab.envs.mdp.actions.joint_actions.JointPositionAction
+  joint_names:
+  - fl_hx
+  - fr_hx
+  - hl_hx
+  - hr_hx
+  - fl_hy
+  - fr_hy
+  - hl_hy
+  - hr_hy
+  - fl_kn
+  - fr_kn
+  - hl_kn
+  - hr_kn
+  mdp_type: Action
+  name: joint_position_action
+  offset:
+  - 0.10000000149011612
+  - -0.10000000149011612
+  - 0.10000000149011612
+  - -0.10000000149011612
+  - 0.8999999761581421
+  - 0.8999999761581421
+  - 1.100000023841858
+  - 1.100000023841858
+  - -1.5
+  - -1.5
+  - -1.5
+  - -1.5
+  scale: 0.2
+  shape:
+  - 12
+articulations:
+  robot:
+    default_joint_armature:
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    default_joint_damping:
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    default_joint_friction:
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    default_joint_pos:
+    - 0.10000000149011612
+    - -0.10000000149011612
+    - 0.10000000149011612
+    - -0.10000000149011612
+    - 0.8999999761581421
+    - 0.8999999761581421
+    - 1.100000023841858
+    - 1.100000023841858
+    - -1.5
+    - -1.5
+    - -1.5
+    - -1.5
+    default_joint_pos_limits:
+    - - -0.7853979468345642
+      - 0.7853979468345642
+    - - -0.7853979468345642
+      - 0.7853979468345642
+    - - -0.7853979468345642
+      - 0.7853979468345642
+    - - -0.7853979468345642
+      - 0.7853979468345642
+    - - -0.8988449573516846
+      - 2.295107841491699
+    - - -0.8988449573516846
+      - 2.295107841491699
+    - - -0.8988449573516846
+      - 2.295107841491699
+    - - -0.8988449573516846
+      - 2.295107841491699
+    - - -2.7928998470306396
+      - -0.24709998071193695
+    - - -2.7928998470306396
+      - -0.24709998071193695
+    - - -2.7928998470306396
+      - -0.24709998071193695
+    - - -2.7928998470306396
+      - -0.24709998071193695
+    default_joint_stiffness:
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    default_joint_vel:
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    joint_names:
+    - fl_hx
+    - fr_hx
+    - hl_hx
+    - hr_hx
+    - fl_hy
+    - fr_hy
+    - hl_hy
+    - hr_hy
+    - fl_kn
+    - fr_kn
+    - hl_kn
+    - hr_kn
+observations:
+  policy:
+  - dtype: torch.float32
+    extras:
+      axes:
+      - X
+      - Y
+      - Z
+      description: Root linear velocity in the asset's root frame.
+      modifiers: null
+      units: m/s
+    full_path: isaaclab.envs.mdp.observations.base_lin_vel
+    mdp_type: Observation
+    name: base_lin_vel
+    observation_type: RootState
+    overloads:
+      clip: null
+      delay_hold_prob: 1.0
+      delay_max_lag: 0
+      delay_min_lag: 0
+      flatten_history_dim: true
+      history_length: 0
+      scale: null
+    shape:
+    - 3
+  - dtype: torch.float32
+    extras:
+      axes:
+      - X
+      - Y
+      - Z
+      description: Root angular velocity in the asset's root frame.
+      modifiers: null
+      units: rad/s
+    full_path: isaaclab.envs.mdp.observations.base_ang_vel
+    mdp_type: Observation
+    name: base_ang_vel
+    observation_type: RootState
+    overloads:
+      clip: null
+      delay_hold_prob: 1.0
+      delay_max_lag: 0
+      delay_min_lag: 0
+      flatten_history_dim: true
+      history_length: 0
+      scale: null
+    shape:
+    - 3
+  - dtype: torch.float32
+    extras:
+      axes:
+      - X
+      - Y
+      - Z
+      description: Gravity projection on the asset's root frame.
+      modifiers: null
+      units: m/s^2
+    full_path: isaaclab.envs.mdp.observations.projected_gravity
+    mdp_type: Observation
+    name: projected_gravity
+    observation_type: RootState
+    overloads:
+      clip: null
+      delay_hold_prob: 1.0
+      delay_max_lag: 0
+      delay_min_lag: 0
+      flatten_history_dim: true
+      history_length: 0
+      scale: null
+    shape:
+    - 3
+  - dtype: torch.float32
+    extras:
+      description: The generated command from command term in the command manager
+        with the given name.
+      modifiers: null
+    full_path: isaaclab.envs.mdp.observations.generated_commands
+    mdp_type: Observation
+    name: generated_commands
+    observation_type: Command
+    overloads:
+      clip: null
+      delay_hold_prob: 1.0
+      delay_max_lag: 0
+      delay_min_lag: 0
+      flatten_history_dim: true
+      history_length: 0
+      scale: null
+    shape:
+    - 3
+  - dtype: torch.float32
+    extras:
+      description: 'The joint positions of the asset w.r.t. the default joint positions.
+        Note: Only the joints configured in :attr:`asset_cfg.joint_ids` will have
+        their positions returned.'
+      modifiers: null
+      units: rad
+    full_path: isaaclab.envs.mdp.observations.joint_pos_rel
+    joint_names:
+    - fl_hx
+    - fr_hx
+    - hl_hx
+    - hr_hx
+    - fl_hy
+    - fr_hy
+    - hl_hy
+    - hr_hy
+    - fl_kn
+    - fr_kn
+    - hl_kn
+    - hr_kn
+    joint_pos_offsets:
+    - 0.10000000149011612
+    - -0.10000000149011612
+    - 0.10000000149011612
+    - -0.10000000149011612
+    - 0.8999999761581421
+    - 0.8999999761581421
+    - 1.100000023841858
+    - 1.100000023841858
+    - -1.5
+    - -1.5
+    - -1.5
+    - -1.5
+    mdp_type: Observation
+    name: joint_pos_rel
+    observation_type: JointState
+    overloads:
+      clip: null
+      delay_hold_prob: 1.0
+      delay_max_lag: 0
+      delay_min_lag: 0
+      flatten_history_dim: true
+      history_length: 0
+      scale: null
+    shape:
+    - 12
+  - dtype: torch.float32
+    extras:
+      description: 'The joint velocities of the asset w.r.t. the default joint velocities.
+        Note: Only the joints configured in :attr:`asset_cfg.joint_ids` will have
+        their velocities returned.'
+      modifiers: null
+      units: rad/s
+    full_path: isaaclab.envs.mdp.observations.joint_vel_rel
+    joint_names:
+    - fl_hx
+    - fr_hx
+    - hl_hx
+    - hr_hx
+    - fl_hy
+    - fr_hy
+    - hl_hy
+    - hr_hy
+    - fl_kn
+    - fr_kn
+    - hl_kn
+    - hr_kn
+    joint_vel_offsets:
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    mdp_type: Observation
+    name: joint_vel_rel
+    observation_type: JointState
+    overloads:
+      clip: null
+      delay_hold_prob: 1.0
+      delay_max_lag: 0
+      delay_min_lag: 0
+      flatten_history_dim: true
+      history_length: 0
+      scale: null
+    shape:
+    - 12
+  - dtype: torch.float32
+    extras:
+      description: The last input action to the environment. The name of the action
+        term for which the action is required. If None, the entire action tensor is
+        returned.
+      modifiers: null
+    full_path: isaaclab.envs.mdp.observations.last_action
+    mdp_type: Observation
+    name: last_action
+    observation_type: Action
+    overloads:
+      clip: null
+      delay_hold_prob: 1.0
+      delay_max_lag: 0
+      delay_min_lag: 0
+      flatten_history_dim: true
+      history_length: 0
+      scale: null
+    shape:
+    - 12
+scene:
+  decimation: 10
+  dt: 0.02
+  physics_dt: 0.002

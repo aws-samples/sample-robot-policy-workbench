@@ -1,0 +1,84 @@
+# Robot package: __NAME__ (wheeled). Created by scripts/new_package.py from templates/robot_wheeled.
+# Field reference: docs/extending.md#robotyaml. Check with: python scripts/validate_packages.py
+#
+# Everything a wheeled robot needs is data in this folder: no image is rebuilt to add it. The simulator's wheeled
+# adapter plays the robot's motor controller (/cmd_vel -> wheel speeds); the control stack only ever sees ROS topics.
+name: __NAME__                        # must equal the folder name
+display_name: "__DISPLAY__"
+description: >-
+  One or two sentences for the web app's Robots page: what the robot is and which sensors it carries.
+asset_note: >-
+  Where the USD comes from and under which licence (shown on the Robots page).
+namespace: __NAME__                   # ROS namespace of the robot's own topics: /<namespace>/imu, /<namespace>/camera/...
+profiles: [core, base_wheeled, sensors]
+
+sim:
+  # The robot's USD. One of:
+  #   a file in this package       usd/__NAME__.usd   (put the USD and its textures/meshes next to it; the whole
+  #                                                     package is copied into every run)
+  #   the Isaac Sim asset library  Isaac/Robots/<Vendor>/<Model>/<model>.usd
+  #   a URL                        omniverse://... | https://...
+  # The USD must contain one articulation (ArticulationRootAPI) with revolute wheel joints.
+  usd: usd/__NAME__.usd
+  base_link_prim: base_link           # the chassis link, relative to the robot prim (= base_link of the control stack)
+  spawn_z: 0.02                       # height of the robot prim's origin above the floor at spawn (m)
+  physics_dt: 0.01                    # physics step (s); 100 Hz suits most wheeled robots
+  render_dt: 0.05                     # control/render frame (s); must be a whole multiple of physics_dt
+
+base:
+  type: wheeled
+  kinematics: diff                    # diff | skid (skid: several wheels per side)
+  wheel_radius: 0.10                  # m
+  track_width: 0.40                   # distance between left and right wheel contact points (m)
+  slip_factor: 1.0                    # >1 for skid-steer robots whose wheels slip in turns
+  left_joints: [left_wheel_joint]     # revolute joint prim names in the USD (all left wheels)
+  right_joints: [right_wheel_joint]
+  wheel_damping: 1.0e7                # velocity-drive damping written onto the wheel joints (stiffness 0)
+  max_linear: 1.0                     # m/s: /cmd_vel is clipped to these
+  max_angular: 1.5                    # rad/s
+  cmd_timeout_s: 0.5                  # stale /cmd_vel (simulated seconds) -> stop, like a motor controller's watchdog
+
+sensors:
+  lidar:                              # 2D lidar: PhysX ray casts, gravity-levelled; the robot's own prims are ignored
+    name: lidar
+    frame: lidar_link
+    topic: /scan
+    rate_hz: 10
+    beams: 360
+    range_min: 0.15
+    range_max: 12.0
+    mount: [0.0, 0.0, 0.30, 0.0, 0.0, 0.0]   # x y z roll pitch yaw in base_link (m, rad); keep the beams clear of the body
+  cameras:                            # RGB cameras -> /<namespace>/camera/<name>/image_raw/compressed (+ camera_info)
+    - name: front                     # the first camera is the one the live view, the video and the agent's look tool use
+      frame: front_camera_link
+      rate_hz: 5
+      width: 320
+      height: 240
+      hfov_deg: 90
+      jpeg_quality: 80
+      mount: [0.20, 0.0, 0.40, 0.0, 0.10, 0.0]
+  imu:
+    frame: imu_link
+    rate_hz: 50
+    mount: [0.0, 0.0, 0.10, 0.0, 0.0, 0.0]
+
+odometry:                             # wheel odometry with drift (never the ground-truth pose)
+  rate_hz: 50
+  linear_noise: 0.02                  # relative 1-sigma of a per-episode scale error on distance
+  angular_noise: 0.02                 # ... and on yaw change
+
+footprint:
+  polygon: [[0.25, 0.20], [0.25, -0.20], [-0.25, -0.20], [-0.25, 0.20]]   # base_link frame (m); used for scoring
+  radius: 0.33                        # circumscribed radius of the polygon
+
+safety:                               # ground-truth incidents (they fail an episode)
+  max_tilt_rad: 0.8                   # roll or pitch beyond this = tipped over
+  fall_height: null                   # body origin below this height (m) = fallen; null for wheeled robots
+
+# LeRobot v3 export (optional, design §5.8): uncomment to let this robot's runs become datasets
+# dataset:
+#   robot_type: __NAME__
+#   fps: 5                            # at most the camera rate (frames repeat above it)
+#   state: {source: odometry, topic: /odom}
+#   action: {source: twist, topic: /cmd_vel}
+#   cameras: [front]

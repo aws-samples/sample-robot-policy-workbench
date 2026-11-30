@@ -1,0 +1,8 @@
+{
+  "description": "Find the waypoint order that makes the rover's tours succeed (robots-sim).",
+  "modifiable_files": ["src/component.yaml", "src/greedy_waypoints/stack.py"],
+  "read_only_files": ["experiment.yaml"],
+  "evaluation_command": "rs experiment run . > run.log 2>&1",
+  "metric_name": "success_rate",
+  "metric_direction": "higher_is_better"
+}

@@ -1,0 +1,78 @@
+# Robot package: __NAME__ (legged). Created by scripts/new_package.py from templates/robot_legged.
+# Field reference: docs/extending.md#robotyaml. Check with: python scripts/validate_packages.py
+#
+# A legged robot is driven by an RL locomotion policy that runs inside the simulator at physics rate (the robot's
+# "firmware"); the control stack only sends /cmd_vel. Isaac Sim 6.2 ships policies + robot USDs for:
+#   spot (Boston Dynamics Spot, tested in robots-sim)   anymal (ANYbotics ANYmal C)   go2 (Unitree Go2)
+# The policy spec brings its own USD, joint order and gains; a custom policy needs code (docs/extending.md).
+name: __NAME__
+display_name: "__DISPLAY__"
+description: >-
+  One or two sentences for the web app's Robots page.
+asset_note: >-
+  Robot USD and locomotion policy from the Isaac Sim 6.2 asset library, loaded through isaacsim.robot.policy.examples.
+namespace: __NAME__
+profiles: [core, base_legged, sensors]
+
+sim:
+  policy:
+    runner: isaacsim.robot.policy.examples
+    spec: spot                        # spot | anymal | go2  (get_<spec>_spec())
+    engine: physx
+  base_link_prim: body                # the trunk link of the policy's USD (spot: body; check the others' link names)
+  spawn_z: 0.65                       # trunk height at spawn (m): the standing height, or the robot drops
+  physics_dt: 0.002                   # MUST equal the policy's training physics dt (checked at start; spot: 0.002)
+  render_dt: 0.05                     # whole multiple of physics_dt
+
+base:
+  type: legged
+  max_linear: 0.8
+  max_lateral: 0.0                    # Nav2 drives it as a unicycle; other controllers may strafe if > 0
+  max_angular: 1.0
+  cmd_timeout_s: 0.5
+  stand_settle_s: 2.0                 # the policy holds a zero command this long after spawn/teleport before "ready"
+
+sensors:
+  lidar:
+    name: lidar
+    frame: lidar_link
+    topic: /scan
+    rate_hz: 10
+    beams: 360
+    range_min: 0.15
+    range_max: 12.0
+    mount: [0.15, 0.0, 0.25, 0.0, 0.0, 0.0]   # above the body, clear of the legs
+  cameras:
+    - name: front
+      frame: front_camera_link
+      rate_hz: 5
+      width: 320
+      height: 240
+      hfov_deg: 90
+      jpeg_quality: 80
+      mount: [0.45, 0.0, 0.05, 0.0, 0.10, 0.0]
+  imu:
+    frame: imu_link
+    rate_hz: 50
+    mount: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+
+odometry:                             # leg odometry drifts more than wheel encoders
+  rate_hz: 50
+  linear_noise: 0.04
+  angular_noise: 0.04
+
+footprint:
+  polygon: [[0.46, 0.25], [0.46, -0.25], [-0.46, -0.25], [-0.46, 0.25]]   # body + leg sweep, base_link frame (m)
+  radius: 0.53
+
+safety:
+  max_tilt_rad: 1.0
+  fall_height: 0.30                   # trunk below this height (m) = fallen
+
+# LeRobot v3 export (optional, design §5.8): uncomment to let this robot's runs become datasets
+# dataset:
+#   robot_type: __NAME__
+#   fps: 5                            # at most the camera rate (frames repeat above it)
+#   state: {source: odometry, topic: /odom}
+#   action: {source: twist, topic: /cmd_vel}
+#   cameras: [front]

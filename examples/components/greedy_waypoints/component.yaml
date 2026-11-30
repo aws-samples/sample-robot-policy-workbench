@@ -1,0 +1,7 @@
+# A control stack from a folder (kind controller): visits the episode's waypoints with Nav2 (params.order: the task's
+# order or nearest first), one attempt each. Run it: rs run rover --scene warehouse_demo --task waypoint_nav --component examples/components/greedy_waypoints
+name: greedy_waypoints
+kind: controller
+entrypoint: greedy_waypoints.stack:main
+robots: [rover, quadruped, go2, h1]
+params: {order: nearest}       # given | nearest

@@ -1,0 +1,8 @@
+# External assets: downloaded at publish / dev time into fetched/ (git-ignored), verified against the pinned hash.
+assets:
+  - name: kitchen_with_orange
+    url: https://github.com/LightwheelAI/leisaac/releases/download/v0.1.0/kitchen_with_orange.zip
+    sha256: d314c54b63a17e91402bfaddf26e21ff614adf2430fa092b78897f15b8adea34
+    dest: fetched/
+    unzip: true                    # -> fetched/kitchen_with_orange/{scene.usd, objects/, assets/}
+    licence: "Apache-2.0 (LeIsaac, LightwheelAI)"

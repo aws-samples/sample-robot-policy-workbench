@@ -1,0 +1,49 @@
+# Model package: smolvla_pickorange_mp_v2. Created by scripts/add_hf_model.py from MasterProject2026/pick-orange-v2@44ae3941daa95e91d2b136bd64a443e5074221a9.
+# Every file is pinned by commit and SHA-256 (assets.yaml); publishing fetches them into fetched/.
+# interface.prompt: 'task' = the task's instruction (pick_orange's equals the training prompt
+# 'Grab orange and place into plate'), or a fixed string the model was trained with.
+name: smolvla_pickorange_mp_v2
+display_name: SmolVLA pick-orange-v2 (MasterProject2026)
+description: SmolVLA fine-tuned by MasterProject2026 on a LeRobot v3.0 conversion of the same 60 LeIsaac PickOrange
+  demonstrations, trained independently of the wsagi models (another training run of the same recipe).
+policy_type: smolvla
+robots:
+- so101
+tasks:
+- pick_orange
+source:
+  hub: MasterProject2026/pick-orange-v2
+  branch: main
+  revision: 44ae3941daa95e91d2b136bd64a443e5074221a9
+  url: https://huggingface.co/MasterProject2026/pick-orange-v2/tree/44ae3941daa95e91d2b136bd64a443e5074221a9
+licence: apache-2.0
+weights: fetched
+interface:
+  cameras:
+    front: observation.images.front
+    wrist: observation.images.wrist
+  state:
+    dim: 6
+    units: motor
+  action:
+    dim: 6
+    units: motor
+  image_shape:
+  - 3
+  - 480
+  - 640
+  prompt: task
+inference:
+  action_steps: 50
+  step_s: 0.016666666666666666
+training:
+  base_model: lerobot/smolvla_base
+  datasets:
+  - MasterProject2026/leisaac-pick-orange-v3
+  episodes: 60
+  framework: lerobot
+  notes: the dataset is LightwheelAI/leisaac-pick-orange converted to v3.0 (same prompt and statistics)
+reported:
+  result: not reported
+  setting: the model card is LeRobot's template
+  source: https://huggingface.co/MasterProject2026/pick-orange-v2

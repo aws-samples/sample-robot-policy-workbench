@@ -1,0 +1,27 @@
+# Plane-1 robot I/O contract for the rover + what a controller may touch.
+# Consumed by: the sim adapter (what to publish/serve), the control stack (what to bind), the runtime audit.
+robot_io:
+  provides:                       # world provider (sim adapter or real-robot adapter) -> control
+    - {name: /clock, type: rosgraph_msgs/msg/Clock, profile: core}
+    - {name: /odom, type: nav_msgs/msg/Odometry, profile: core}
+    - {name: /tf, type: tf2_msgs/msg/TFMessage, profile: core, note: "odom->base_link only"}
+    - {name: /rover/joint_states, type: sensor_msgs/msg/JointState, profile: core}
+    - {name: /scan, type: sensor_msgs/msg/LaserScan, profile: sensors}
+    - {name: /rover/imu, type: sensor_msgs/msg/Imu, profile: sensors}
+    - {name: /rover/camera/front/image_raw/compressed, type: sensor_msgs/msg/CompressedImage, profile: sensors}
+    - {name: /rover/camera/front/camera_info, type: sensor_msgs/msg/CameraInfo, profile: sensors}
+  consumes:                       # control -> world provider
+    - {name: /cmd_vel, type: geometry_msgs/msg/Twist, profile: base_wheeled}
+  services:
+    - {name: /rover/estop, type: std_srvs/srv/Trigger, profile: core}
+    - {name: /rover/estop_reset, type: std_srvs/srv/Trigger, profile: core}
+
+controller:
+  # A controller may read/write only these (plus Nav2's own actions/topics inside the control container).
+  allow_topics: [/odom, /scan, /tf, /tf_static, /map, /joint_states, /rover/imu, /rover/camera/front/image_raw/compressed,
+                 /rover/camera/front/camera_info, /amcl_pose, /plan, /cmd_vel, /robots_sim/task, /robots_sim/claim]
+  allow_actions: [/navigate_to_pose, /navigate_through_poses, /follow_path, /spin, /backup, /wait]
+  # Nothing on the robot graph may match these: ground truth and simulator control live on another domain.
+  deny_patterns: ["ground_truth", "^/get_entit", "^/set_entity", "^/reset_simulation", "^/set_simulation_state",
+                  "^/spawn_entit", "^/delete_entity", "^/step_simulation", "^/simulate_steps", "^/load_world",
+                  "^/robots_sim/sim/"]

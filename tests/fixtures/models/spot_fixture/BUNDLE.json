@@ -1,0 +1,15 @@
+{
+ "source_run": "2026-11-18_11-38-55",
+ "files": {
+  "policy.pt": "35f59d05e8060f35fefad71f0e6995f7952697453fea3341dac0a1f51277e5ee",
+  "env.yaml": "b495ce5f1c5b87018b0500f355550a7aa2bb2998c4adb4b586a70cd13997950f",
+  "IO_descriptors.yaml": "5e23813a25a102c125d23492bbfa5a357729ec7c34bd90992ef895631b6e4860",
+  "agent.yaml": "c163779fc9f897bf5eeaccc723f812ba8972d7d7bbefab558defea6b5ab13ed4"
+ },
+ "source_env_sha256": "d2a0331a5b93f0767b2d07c1656659780550249c9524a6967d2c1b85965bbc8e",
+ "env_changes": [
+  "scene.robot.spawn.rigid_props.func dropped",
+  "scene.robot.spawn.articulation_props: list of 2 -> the physx entry",
+  "scene.robot.spawn.articulation_props.func dropped"
+ ]
+}

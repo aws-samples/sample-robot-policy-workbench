@@ -1,0 +1,18 @@
+# The smallest autoresearch project: a rover's control stack from a folder (the candidate) against the in-order Nav2
+# baseline, on the same seeded waypoint tours. The parameter under study is in src/component.yaml (params.order).
+name: rover_order
+scene: warehouse_demo
+task: waypoint_nav
+robot: rover
+candidate:
+  component: src              # a copy of examples/components/greedy_waypoints
+baseline:
+  controller: nav2_waypoints
+metric: success_rate
+episodes: 3
+seeds:
+  development: 7
+budget:
+  episodes: 40
+  usd: 20
+  wall_min: 60

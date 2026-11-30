@@ -1,0 +1,35 @@
+# Files of MasterProject2026/pick-orange-v2 at commit 44ae3941daa95e91d2b136bd64a443e5074221a9 that LeRobot loads (scripts/add_hf_model.py)
+# local: false = mirrored into the data bucket inside the AWS account at publish, never downloaded here
+assets:
+- name: config.json
+  url: https://huggingface.co/MasterProject2026/pick-orange-v2/resolve/44ae3941daa95e91d2b136bd64a443e5074221a9/config.json
+  sha256: 8add4d4882f9557b2801d3447323ae3ce284c31be3a3c5ff4d7d2facf77e27f8
+  dest: fetched/
+  licence: apache-2.0
+- name: model.safetensors
+  url: https://huggingface.co/MasterProject2026/pick-orange-v2/resolve/44ae3941daa95e91d2b136bd64a443e5074221a9/model.safetensors
+  sha256: 7c52ad2ddd31178c164fa3ac60e3add23e653bfb074d767040574fad6b952f6c
+  dest: fetched/
+  licence: apache-2.0
+  local: false
+  size: 906712520
+- name: policy_postprocessor.json
+  url: https://huggingface.co/MasterProject2026/pick-orange-v2/resolve/44ae3941daa95e91d2b136bd64a443e5074221a9/policy_postprocessor.json
+  sha256: 2b78bb742065288df2ec63b0ee35f97a1f6950171cf2272f7e34b1fe3873b17b
+  dest: fetched/
+  licence: apache-2.0
+- name: policy_postprocessor_step_0_unnormalizer_processor.safetensors
+  url: https://huggingface.co/MasterProject2026/pick-orange-v2/resolve/44ae3941daa95e91d2b136bd64a443e5074221a9/policy_postprocessor_step_0_unnormalizer_processor.safetensors
+  sha256: 0b9214914398156f17ddf08a5082c20b24efb70a7ba7677e8bc3d3ff68a722db
+  dest: fetched/
+  licence: apache-2.0
+- name: policy_preprocessor.json
+  url: https://huggingface.co/MasterProject2026/pick-orange-v2/resolve/44ae3941daa95e91d2b136bd64a443e5074221a9/policy_preprocessor.json
+  sha256: 25c548dac342e0e9d6ee57ce604fe0b27f1b52fa6a879aa67bec46024122c196
+  dest: fetched/
+  licence: apache-2.0
+- name: policy_preprocessor_step_5_normalizer_processor.safetensors
+  url: https://huggingface.co/MasterProject2026/pick-orange-v2/resolve/44ae3941daa95e91d2b136bd64a443e5074221a9/policy_preprocessor_step_5_normalizer_processor.safetensors
+  sha256: 0b9214914398156f17ddf08a5082c20b24efb70a7ba7677e8bc3d3ff68a722db
+  dest: fetched/
+  licence: apache-2.0

@@ -1,0 +1,16 @@
+[project]
+name = "robots-sim-rl-envs"
+version = "0.1.0"
+description = "robots-sim's own Isaac Lab tasks (design §5.11), registered through Isaac Lab's isaaclab.tasks entry points"
+requires-python = ">=3.12"
+dependencies = []          # Isaac Lab and Isaac Sim come from the image
+
+[project.entry-points."isaaclab.tasks"]
+robots_sim = "robots_sim_rl_envs"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["robots_sim_rl_envs*"]

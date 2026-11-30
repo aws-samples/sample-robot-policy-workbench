@@ -1,0 +1,11 @@
+<!-- An orange of the PickOrange kitchen for the MuJoCo engine: LeIsaac's oranges are 5.3-5.6 cm across and 150 g
+     (scene.yaml). The body's origin is the bottom of the orange, as the USD prim's, so the task's z tolerance means
+     the same on both engines. -->
+<mujoco>
+  <worldbody>
+    <body name="orange">
+      <geom type="sphere" size="0.0265" pos="0 0 0.0265" mass="0.15" rgba="1 0.55 0.05 1"
+            friction="1.2 0.02 0.002" condim="4" solref="0.004 1"/>
+    </body>
+  </worldbody>
+</mujoco>

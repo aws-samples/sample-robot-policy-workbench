@@ -1,0 +1,24 @@
+# Task package: LeIsaac PickOrange. Put the three oranges on the plate, then bring the arm back to its rest pose.
+# Scored from ground truth exactly like LeIsaac's task_done: every orange within +/-0.10 m (x, y) and +/-0.07 m (z)
+# of the plate, and every joint within 30 degrees of the rest pose. The episode ends as soon as that holds (LeIsaac
+# terminates on success too) or at the timeout. The instruction is the one in the training data
+# (LightwheelAI/leisaac-pick-orange), which a VLA fine-tuned on that data expects verbatim.
+name: pick_orange
+display_name: "Pick oranges onto the plate (LeIsaac PickOrange)"
+description: "Pick three oranges and put them on the plate, then return the arm to rest. Success and per-orange placement from ground truth."
+kind: manipulation
+compatible_profiles: [manipulator]
+instruction: "Grab orange and place into plate"
+timeout_s: 120              # simulated seconds (the published SmolVLA-PickOrange evaluation used 120 s episodes)
+success:
+  items: [Orange001, Orange002, Orange003]
+  container: Plate
+  container_xy_m: 0.10      # |item - container| in x and in y
+  container_z_m: 0.07       # |item - container| in z
+  require_rest_pose: true
+  end_on_success: true
+instances:
+  spawn: arm_mount
+  object_noise_m: 0.03      # every object moves uniformly within +/-3 cm in x and y (LeIsaac's randomisation)
+  objects: [Orange001, Orange002, Orange003, Plate]
+  settle_s: 0.5             # after the reset, the arm holds its pose this long before the controller starts (LeIsaac: 30 steps)

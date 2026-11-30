@@ -1,0 +1,258 @@
+{
+ "name": "warehouse_demo",
+ "display_name": "Warehouse demo (3 rack rows, loading bay)",
+ "description": "24 x 16 m warehouse hall with three rack rows, pillars and pallet stacks. Generated geometry: the occupancy map is rasterised from the same boxes as the stage.",
+ "stage": "scene.usda",
+ "map": "map.yaml",
+ "map_frame_equals_world": true,
+ "spawns": {
+  "dock": {
+   "x": -10.0,
+   "y": 0.0,
+   "yaw": 0.0
+  },
+  "aisle_ab_west": {
+   "x": -8.5,
+   "y": 2.0,
+   "yaw": 0.0
+  }
+ },
+ "locations": {
+  "dock": {
+   "x": -10.0,
+   "y": 0.0,
+   "yaw": 0.0
+  },
+  "aisle_ab_west": {
+   "x": -8.5,
+   "y": 2.0,
+   "yaw": 0.0
+  },
+  "aisle_ab_east": {
+   "x": 4.5,
+   "y": 2.0,
+   "yaw": 0.0
+  },
+  "aisle_bc_west": {
+   "x": -8.5,
+   "y": -2.0,
+   "yaw": -1.570796
+  },
+  "aisle_bc_mid": {
+   "x": -2.0,
+   "y": -2.0,
+   "yaw": 3.141593
+  },
+  "aisle_bc_east": {
+   "x": 4.5,
+   "y": -2.0,
+   "yaw": 0.0
+  },
+  "loading_bay": {
+   "x": 10.0,
+   "y": 0.0,
+   "yaw": 0.0
+  },
+  "north_corner": {
+   "x": 9.0,
+   "y": 7.0,
+   "yaw": 1.570796
+  },
+  "south_corner": {
+   "x": 9.0,
+   "y": -7.0,
+   "yaw": -1.570796
+  }
+ },
+ "obstacles": [
+  {
+   "name": "WallNorth",
+   "center": [
+    0.0,
+    8.1
+   ],
+   "size": [
+    24.4,
+    0.2
+   ],
+   "height": 2.0
+  },
+  {
+   "name": "WallSouth",
+   "center": [
+    0.0,
+    -8.1
+   ],
+   "size": [
+    24.4,
+    0.2
+   ],
+   "height": 2.0
+  },
+  {
+   "name": "WallEast",
+   "center": [
+    12.1,
+    0.0
+   ],
+   "size": [
+    0.2,
+    16.0
+   ],
+   "height": 2.0
+  },
+  {
+   "name": "WallWest",
+   "center": [
+    -12.1,
+    0.0
+   ],
+   "size": [
+    0.2,
+    16.0
+   ],
+   "height": 2.0
+  },
+  {
+   "name": "RackA",
+   "center": [
+    -2.5,
+    4.0
+   ],
+   "size": [
+    9.0,
+    1.0
+   ],
+   "height": 2.2
+  },
+  {
+   "name": "RackB",
+   "center": [
+    -2.0,
+    0.0
+   ],
+   "size": [
+    10.0,
+    1.0
+   ],
+   "height": 2.2
+  },
+  {
+   "name": "RackC",
+   "center": [
+    -1.5,
+    -4.0
+   ],
+   "size": [
+    9.0,
+    1.0
+   ],
+   "height": 2.2
+  },
+  {
+   "name": "Pillar1",
+   "center": [
+    6.0,
+    3.0
+   ],
+   "size": [
+    0.4,
+    0.4
+   ],
+   "height": 2.0
+  },
+  {
+   "name": "Pillar2",
+   "center": [
+    7.5,
+    -3.0
+   ],
+   "size": [
+    0.4,
+    0.4
+   ],
+   "height": 2.0
+  },
+  {
+   "name": "PalletStack1",
+   "center": [
+    9.5,
+    5.5
+   ],
+   "size": [
+    1.2,
+    1.0
+   ],
+   "height": 1.4
+  },
+  {
+   "name": "PalletStack2",
+   "center": [
+    6.5,
+    -6.6
+   ],
+   "size": [
+    1.6,
+    1.0
+   ],
+   "height": 1.4
+  },
+  {
+   "name": "Crate1",
+   "center": [
+    -9.5,
+    6.0
+   ],
+   "size": [
+    1.0,
+    1.0
+   ],
+   "height": 1.0
+  },
+  {
+   "name": "Workbench",
+   "center": [
+    -10.0,
+    -5.2
+   ],
+   "size": [
+    2.0,
+    0.8
+   ],
+   "height": 0.9
+  },
+  {
+   "name": "Charger",
+   "center": [
+    -11.7,
+    1.4
+   ],
+   "size": [
+    0.4,
+    0.6
+   ],
+   "height": 1.0
+  }
+ ],
+ "bounds": {
+  "x": [
+   -12.0,
+   12.0
+  ],
+  "y": [
+   -8.0,
+   8.0
+  ]
+ },
+ "director_camera": {
+  "mode": "follow",
+  "offset": [
+   -3.0,
+   -2.0,
+   6.0
+  ],
+  "width": 960,
+  "height": 540,
+  "focal_length": 16.0
+ }
+}

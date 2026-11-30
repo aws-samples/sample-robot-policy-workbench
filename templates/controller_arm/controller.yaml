@@ -1,0 +1,14 @@
+# Control-stack package: __NAME__ (for arms). Created by scripts/new_package.py from templates/controller_arm.
+# Field reference: docs/extending.md#controlleryaml. The code lives in the control image:
+#   images/control/robots_sim_control/controllers/__NAME__.py   (rebuild the control image after changing it)
+name: __NAME__
+display_name: "__DISPLAY__"
+description: "One sentence for the web app: how this stack moves the arm."
+entrypoint: robots_sim_control.controllers.__NAME__
+compatible_profiles: [manipulator]
+# runtime: vla                     # run in /opt/vla (PyTorch + LeRobot, GPU) instead of /opt/venv
+requires: []
+uses_llm: false
+# where the stack runs (its own control task, design §3.8): cpu = Fargate 4 vCPU / 8 GiB, gpu = g4dn.xlarge (T4).
+# A runtime: vla stack needs family: gpu.
+host: {family: cpu, memory_mib: 4096}

@@ -1,0 +1,32 @@
+# Task package: lift the cube (design §5.11). Success from ground truth, as the Isaac Lab SO-101 lift task records it:
+# the cube at least 4 cm above where it started, held for 1 s (the episode ends then). The object noise is the one
+# randomisation spec for both sides: the RL task's cube reset reads it too (design §5.11).
+name: lift_cube
+display_name: "Lift the red cube"
+description: "Grasp the cube and lift it at least 4 cm off the table, holding it for a second. Success from ground truth."
+kind: manipulation
+compatible_profiles: [manipulator]
+instruction: "Lift the red cube"     # the expert dataset's task string (a VLA fine-tuned on it expects it verbatim)
+timeout_s: 20
+success:
+  goal: lift
+  items: [Cube]
+  lift_m: 0.04
+  hold_s: 1.0
+  end_on_success: true
+instances:
+  spawn: arm_mount
+  object_noise_m: 0.05      # x and y uniform within +/-5 cm of the scene pose (the expert's training range)
+  objects: [Cube]
+  settle_s: 0.5
+  # the arm's pose at every reset (rad), on top of the robot's base.init_joint_positions: the start pose of the Isaac Lab
+  # task the SO-101 expert trained in (RobotsSim-Lift-Cube-SO101 reads it from here), so its demonstrations and a VLA
+  # trained on them start where the simulator starts them
+  arm_joint_positions: {shoulder_pan: 0.0, shoulder_lift: -0.6, elbow_flex: 0.8, wrist_flex: 0.6, wrist_roll: 0.0, gripper: 0.0}
+# robustness randomisation at level 1 (design §5.7): a run applies it at its RANDOMISATION parameter (default 0, none),
+# the Isaac Lab task at ROBOTS_SIM_RANDOMISATION (default 0)
+randomisation:
+  object_yaw_rad: 0.4          # cube yaw, uniform in +/-0.4 rad (about 23 degrees)
+  light_intensity: [0.5, 1.5]  # factor on every light of the scene
+  camera_xyz_m: 0.01           # each robot camera's mounting offset, per axis
+  camera_rpy_rad: 0.05         # each robot camera's orientation offset (about 3 degrees)

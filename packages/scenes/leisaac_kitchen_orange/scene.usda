@@ -1,0 +1,24 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 1
+    upAxis = "Z"
+    doc = """LeIsaac PickOrange kitchen (Lightwheel, Apache-2.0), wrapped for robots-sim: the fetched scene is referenced
+    under /World/Scene unchanged (its /Root becomes /World/Scene), plus the dome light LeIsaac's task template adds
+    (the scene itself has no lights). The SO-101 is added by the simulator at /World/Robot."""
+)
+
+def Xform "World"
+{
+    def Xform "Scene" (
+        prepend references = @./fetched/kitchen_with_orange/scene.usd@
+    )
+    {
+    }
+
+    def DomeLight "Light"
+    {
+        color3f inputs:color = (0.75, 0.75, 0.75)
+        float inputs:intensity = 3000
+    }
+}

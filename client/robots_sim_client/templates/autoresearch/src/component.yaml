@@ -1,0 +1,6 @@
+name: {{name}}_policy
+kind: policy
+entrypoint: hold_pose.policy:make_policy
+robots: [so101]
+params:
+  gain: 1.0

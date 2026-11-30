@@ -1,0 +1,42 @@
+# Scene package: the LeIsaac PickOrange kitchen (a manipulation scene). A table-top scene has no occupancy map
+# and no floor locations: it has a mount pose for the arm and tracked objects. The simulator reports the tracked
+# objects' true poses to the ground-truth trace (plane 3) and can move them between episodes (plane 2); a
+# controller never sees them.
+name: leisaac_kitchen_orange
+display_name: "Kitchen counter with three oranges and a plate (LeIsaac PickOrange)"
+description: >-
+  Lightwheel's kitchen from the LeIsaac PickOrange benchmark: three oranges and a plate on a counter, an SO-101
+  mounted at the counter edge. Ported from Isaac Lab (Isaac Sim 5.1) to the robots-sim simulator (Isaac Sim 6.2).
+asset_note: >-
+  kitchen_with_orange.zip from the LeIsaac v0.1.0 release (Apache-2.0), fetched at publish time (assets.yaml);
+  scene.usda references it unchanged.
+kind: manipulation
+stage: scene.usda
+# demo footage (design §1.1 F20): a fixed view from above the table, behind the oranges
+director_camera: {mode: fixed, xyz: [2.6, -0.1, 1.7], look_at: [2.15, -0.45, 0.92], width: 960, height: 540, focal_length: 18.0}
+spawns:
+  arm_mount: {x: 2.2, y: -0.61, z: 0.89, yaw: 3.141593}   # SO101_FOLLOWER_CFG init_state (rot wxyz 0 0 0 1)
+# Tracked objects: prim = the rigid body in the stage; pose = where the scene puts it (x y z, quaternion w x y z);
+# mass in kg (as authored, used by the arm's gripper effort rule). role: item (to be moved) | container (target).
+objects:
+  - {name: Orange001, prim: /World/Scene/Orange001/Orange001, role: item, mass: 0.15,
+     pose: {xyz: [2.1256, -0.3037, 0.9244], quat_wxyz: [1, 0, 0, 0]}}
+  - {name: Orange002, prim: /World/Scene/Orange002/Orange002, role: item, mass: 0.15,
+     pose: {xyz: [2.2492, -0.3322, 0.9241], quat_wxyz: [1, 0, 0, 0]}}
+  - {name: Orange003, prim: /World/Scene/Orange003/Orange003, role: item, mass: 0.15,
+     pose: {xyz: [2.1538, -0.4054, 0.9230], quat_wxyz: [1, 0, 0, 0]}}
+  - {name: Plate, prim: /World/Scene/Plate/Plate, role: container, mass: 0.5,
+     pose: {xyz: [2.4153, -0.3384, 0.9375], quat_wxyz: [1, 0, 0, 0]}}
+# The same kitchen for the MuJoCo engine (design §5.13; ENGINE=mujoco): the counter the arm is mounted on (its top at
+# z 0.92, as in the USD), and each tracked object as an MJCF body with its origin where the USD prim has it. The arm,
+# the spawns, the objects' poses and the task's instances are the ones above, so a seed gives the same episode on
+# both engines; contacts and looks are MuJoCo's.
+mujoco:
+  floor: plain
+  statics:
+    - {name: counter, shape: box, xyz: [1.5, -0.325, 0.905], half_size: [1.25, 0.325, 0.015], rgba: [0.55, 0.42, 0.3, 1]}
+  objects:
+    Orange001: mujoco/orange.xml
+    Orange002: mujoco/orange.xml
+    Orange003: mujoco/orange.xml
+    Plate: mujoco/plate.xml

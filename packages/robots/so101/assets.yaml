@@ -1,0 +1,25 @@
+# External assets: downloaded at publish / dev time into fetched/ (git-ignored), verified against the pinned hash.
+# scripts/fetch_assets.py fetches them for development; publish_packages.py fetches them before uploading.
+assets:
+  - name: so101_follower
+    url: https://github.com/LightwheelAI/leisaac/releases/download/v0.1.0/so101_follower.usd
+    sha256: 64a877c3b82cdc4a48ab8a1f321a2dd3ef7c55d4b10bce222b58c530d978ae58
+    dest: fetched/
+    licence: "Apache-2.0 (LeIsaac, LightwheelAI; SO-101 design: TheRobotStudio / Hugging Face)"
+  # MuJoCo engine (design §5.13): the jaw pad colliders of MuJoCo Menagerie's SO-101, put on the arm the registry
+  # loads (contracts/robots_sim_contracts/mujoco_arm.py), so an orange can be grasped without assistance
+  - name: so101_fixed_jaw_pad
+    url: https://raw.githubusercontent.com/google-deepmind/mujoco_menagerie/feadf76d42f8a2162426f7d226a3b539556b3bf5/robotstudio_so101/assets/wrist_roll_follower_so101_gripper_part0_v1.stl
+    sha256: 370eb470a6ab48b08febcaeb5274d2bcc91246692532ce12c795fb82977def72
+    dest: fetched/mujoco/
+    licence: "Apache-2.0 (MuJoCo Menagerie, Google DeepMind)"
+  - name: so101_moving_jaw_pad_0
+    url: https://raw.githubusercontent.com/google-deepmind/mujoco_menagerie/feadf76d42f8a2162426f7d226a3b539556b3bf5/robotstudio_so101/assets/moving_jaw_so101_gripper_part0_v1.stl
+    sha256: 3a92e115d1934d4c45cff808c4eff2ea10361a137a7f89940033a1f8a821b88c
+    dest: fetched/mujoco/
+    licence: "Apache-2.0 (MuJoCo Menagerie, Google DeepMind)"
+  - name: so101_moving_jaw_pad_1
+    url: https://raw.githubusercontent.com/google-deepmind/mujoco_menagerie/feadf76d42f8a2162426f7d226a3b539556b3bf5/robotstudio_so101/assets/moving_jaw_so101_gripper_part1_v1.stl
+    sha256: d10f6c671d26f62988ec95efee9370a0657b5833b3c5f8aad59fd69a87ef2aee
+    dest: fetched/mujoco/
+    licence: "Apache-2.0 (MuJoCo Menagerie, Google DeepMind)"

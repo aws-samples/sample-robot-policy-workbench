@@ -1,0 +1,21 @@
+# Task package: __NAME__ (manipulation). Created by scripts/new_package.py from templates/task_manipulation.
+# Field reference: docs/extending.md#taskyaml-manipulation. Reference package: packages/tasks/pick_orange.
+name: __NAME__
+display_name: "__DISPLAY__"
+description: "One sentence for the web app."
+kind: manipulation
+compatible_profiles: [manipulator]
+instruction: "Put the cube in the bin"    # given verbatim (a VLA expects the phrasing it was trained on)
+timeout_s: 120                     # simulated seconds per episode
+success:                           # judged from the tracked objects' true positions
+  items: [Cube]                    # object names of the scene
+  container: Bin
+  container_xy_m: 0.10             # an item is in the container when |item - container| < these, per axis
+  container_z_m: 0.07
+  require_rest_pose: false         # true: the arm must also be at robot.yaml base.rest_pose_deg
+  end_on_success: true             # end the episode as soon as success holds
+instances:
+  spawn: arm_mount
+  objects: [Cube, Bin]             # placed at their scene pose + uniform x/y noise every episode
+  object_noise_m: 0.03
+  settle_s: 0.5                    # the arm holds still this long after the reset

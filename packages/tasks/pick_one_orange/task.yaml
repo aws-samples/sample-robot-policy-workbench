@@ -1,0 +1,24 @@
+# Task package: PickOrange reduced to one orange (a curriculum step for the MuJoCo engine). Put the orange on the plate, then bring the arm back to its rest pose.
+# Scored from ground truth exactly like LeIsaac's task_done: the orange within +/-0.10 m (x, y) and +/-0.07 m (z)
+# of the plate, and every joint within 30 degrees of the rest pose. The episode ends as soon as that holds (LeIsaac
+# terminates on success too) or at the timeout. The instruction is the one in the training data
+# (LightwheelAI/leisaac-pick-orange), which a VLA fine-tuned on that data expects verbatim.
+name: pick_one_orange
+display_name: "Pick one orange onto the plate (PickOrange, one orange)"
+description: "Pick one orange and put it on the plate, then return the arm to rest: PickOrange's first third, for experiments that must fit in an hour. The scene has one orange and the plate (the MuJoCo engine; Isaac Sim keeps the scene's other oranges where they are)."
+kind: manipulation
+compatible_profiles: [manipulator]
+instruction: "Grab orange and place into plate"
+timeout_s: 60               # simulated seconds (the scripted expert needs about 15 s for one orange; PickOrange's three get 120 s)
+success:
+  items: [Orange001]
+  container: Plate
+  container_xy_m: 0.10      # |item - container| in x and in y
+  container_z_m: 0.07       # |item - container| in z
+  require_rest_pose: true
+  end_on_success: true
+instances:
+  spawn: arm_mount
+  object_noise_m: 0.03      # every object moves uniformly within +/-3 cm in x and y (LeIsaac's randomisation)
+  objects: [Orange001, Plate]
+  settle_s: 0.5             # after the reset, the arm holds its pose this long before the controller starts (LeIsaac: 30 steps)

@@ -1,0 +1,11 @@
+# External assets: downloaded at publish / dev time into fetched/ (git-ignored) and uploaded with the package.
+# Spot's USD as Isaac Sim's bundled locomotion-policy spec loads it (isaacsim.robot.policy.examples get_spot_spec:
+# Isaac/Robots/BostonDynamics/spot/spot.usd), copied from the Isaac Sim 6.2 asset library with every file it
+# uses. The simulator still gets Spot through the policy spec at run time; this copy makes the package
+# self-contained (and gives the web app its 3D preview).
+assets:
+  - name: spot
+    library: Isaac/Robots/BostonDynamics/spot/spot.usd
+    manifest_sha256: 5071b814313761ca3469a362fbc084672f8db8bee4bec271346a371a2f0e7d49   # every copied file + its SHA-256
+    dest: fetched/isaac/
+    licence: "NVIDIA Isaac Sim asset library (Boston Dynamics Spot)"

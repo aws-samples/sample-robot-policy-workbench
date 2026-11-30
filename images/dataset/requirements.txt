@@ -1,0 +1,8 @@
+# robots-sim/dataset: the LeRobot v3 converter job (no PyTorch, no ROS: bags are decoded from their own schemas)
+boto3==1.40.0
+mcap==1.6.0
+mcap-ros2-support==0.6.0
+numpy==2.2.6
+pillow==11.3.0
+pyarrow==26.0.1
+PyYAML==6.0.2

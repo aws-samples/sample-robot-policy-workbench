@@ -1,0 +1,51 @@
+# Model package: smolvla_pickorange_30k. Created by scripts/add_hf_model.py from wsagi/SmolVLA-PickOrange@b4b597acbf0383c2e017ce5ac920ac8c1e9cf156.
+# Every file is pinned by commit and SHA-256 (assets.yaml); publishing fetches them into fetched/.
+# interface.prompt: 'task' = the task's instruction (pick_orange's equals the training prompt
+# 'Grab orange and place into plate'), or a fixed string the model was trained with.
+name: smolvla_pickorange_30k
+display_name: SmolVLA-PickOrange, 30k steps (wsagi)
+description: 'The same SmolVLA fine-tune as smolvla_pickorange_15k, trained twice as long (30k steps, branch ckpt-30k):
+  the author''s overfit checkpoint. Same data, architecture and units, so a run against the 15k model isolates the
+  effect of the weights.'
+policy_type: smolvla
+robots:
+- so101
+tasks:
+- pick_orange
+source:
+  hub: wsagi/SmolVLA-PickOrange
+  branch: ckpt-30k
+  revision: b4b597acbf0383c2e017ce5ac920ac8c1e9cf156
+  url: https://huggingface.co/wsagi/SmolVLA-PickOrange/tree/b4b597acbf0383c2e017ce5ac920ac8c1e9cf156
+licence: apache-2.0
+weights: fetched
+interface:
+  cameras:
+    front: observation.images.front
+    wrist: observation.images.wrist
+  state:
+    dim: 6
+    units: motor
+  action:
+    dim: 6
+    units: motor
+  image_shape:
+  - 3
+  - 480
+  - 640
+  prompt: task
+inference:
+  action_steps: 50
+  step_s: 0.016666666666666666
+training:
+  base_model: lerobot/smolvla_base
+  datasets:
+  - LightwheelAI/leisaac-pick-orange
+  episodes: 60
+  steps: 30000
+  framework: lerobot
+  notes: the 15k model's run continued to 30k steps
+reported:
+  result: 4/15 oranges, 0/5 full rounds
+  setting: 'author''s evaluation: LeIsaac on Isaac Sim 5.1, RTX 4090, 120 s episodes'
+  source: https://huggingface.co/wsagi/SmolVLA-PickOrange (sweep table)

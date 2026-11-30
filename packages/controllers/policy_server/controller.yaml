@@ -1,0 +1,26 @@
+# Control stack package: a policy behind a server, over the openpi WebSocket protocol (design §5.9). The model package
+# names the server (server.url, or server.url_env: the run parameter POLICY_SERVER_URL) and maps the robot's cameras,
+# joint state and instruction onto the server's observation keys; the stack plays each returned action chunk as one
+# joint trajectory, like the LeRobot stack. The stack needs no GPU; the server runs wherever its model needs.
+name: policy_server
+display_name: "Policy server (openpi protocol)"
+description: >-
+  Sends the arm's camera frames, joint state and instruction to a policy server (openpi's WebSocket protocol: openpi's
+  serve_policy.py, or robots-sim's serve_policy for a LeRobot checkpoint) and plays the action chunks it returns. Pick
+  a model whose package names the server; give its URL with the run parameter POLICY_SERVER_URL if the package asks
+  for it. The server must be reachable from the fleet's private network.
+entrypoint: robots_sim_control.controllers.policy_runner
+runtime: policy                  # /opt/policy in the control image: strands-robots, no PyTorch
+compatible_profiles: [manipulator]
+robots: [so101]
+requires: []
+uses_llm: false
+models:
+  policy_types: [openpi_server]
+  default: remote_lerobot_so101    # serve_policy's keys; the run gives POLICY_SERVER_URL
+# The stack needs no GPU, but it runs on the GPU host family: on a Fargate control task the SO-101's two 640 x 480
+# JPEG streams (quality 95; a wrist frame close to the textured table is several hundred kB) lost the wrist frames in
+# 28 of 30 episodes of a SimVLA run (the DDS receive buffer of the stack's process overflows), while the
+# GPU family's control tasks lost none in the same suites. The same host family as the LeRobot stack also keeps a
+# comparison of the two stacks on equal terms.
+host: {family: gpu, memory_mib: 4096}

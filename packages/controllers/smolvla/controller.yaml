@@ -1,0 +1,25 @@
+# Controller package: LeRobot policies (SmolVLA, a 450M vision-language-action model; ACT; Diffusion Policy) for the
+# SO-101. The package keeps the name "smolvla", its first policy type, so earlier runs and suites stay valid.
+# It reads the wrist and front cameras and the joint states, and sends the model's action chunk (50 steps for the
+# reference models) as one joint trajectory (one point per physics step, 1/60 s apart); after each chunk it observes
+# again and infers the next. It runs on the GPU inside the control container.
+name: smolvla
+display_name: "LeRobot policy (SmolVLA, ACT, Diffusion Policy)"
+description: >-
+  Runs a LeRobot policy: SmolVLA, ACT or Diffusion Policy. Pick the model when you start a run (default:
+  wsagi/SmolVLA-PickOrange, 15k steps, 8/15 oranges on Isaac Sim 5.1). The reference models are fine-tuned for the SO-101 in the LeIsaac
+  kitchen only: do not expect them to work in another scene.
+entrypoint: robots_sim_control.controllers.policy_runner
+runtime: vla                       # Python environment: /opt/vla in the control image (PyTorch + LeRobot)
+compatible_profiles: [manipulator]
+robots: [so101]                    # trained for this embodiment (cameras, joint units) only
+requires: [gpu]
+uses_llm: false
+# The policy weights come from a model package (packages/models/<name>/, the run's "model"), so the same stack runs
+# any of these checkpoints with this robot's interface: two cameras front + wrist, 6 joint positions in motor units.
+# The vision-language backbone they share (SmolVLM2-500M-Video-Instruct) is baked into the control image.
+models:
+  policy_types: [smolvla, act, diffusion]   # LeRobot config.type values this stack runs
+  default: smolvla_pickorange_15k  # when a run names no model
+# its own control task (design §3.8) on the GPU family (g4dn.xlarge, T4): the model uses ≈0.93 GB of GPU memory
+host: {family: gpu, memory_mib: 8192, gpu_memory_gb: 2}

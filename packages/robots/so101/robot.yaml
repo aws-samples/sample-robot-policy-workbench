@@ -1,0 +1,110 @@
+# Robot package: so101 (fixed-base arm). The SO-101 follower arm as LeIsaac simulates it: the same USD, joint
+# drives, cameras and joint-unit calibration, so policies trained on LeIsaac data (SmolVLA-PickOrange) see what
+# they were trained on. Capability profiles: core + manipulator (joint trajectories) + sensors (two cameras).
+name: so101
+display_name: "SO-101 arm (LeRobot follower, wrist + front cameras)"
+description: >-
+  Six-joint desktop arm (5 arm joints + gripper) with a wrist camera and a front camera. Commanded with joint
+  trajectories (trajectory_msgs/JointTrajectory, one point per physics step); publishes joint states and both
+  cameras. The sim adapter plays the role of the servo controllers (position drives).
+asset_note: >-
+  so101_follower.usd from the LeIsaac v0.1.0 release (Apache-2.0), fetched at publish time (assets.yaml), not
+  stored in the repository. Drive gains, cameras and calibration follow LeIsaac's SO101_FOLLOWER_CFG and
+  single-arm task template.
+namespace: so101
+registry: so101        # the strands-robots description of this arm: the validator checks joints, gripper and units against it
+profiles: [core, manipulator, sensors]
+
+sim:
+  usd: fetched/so101_follower.usd     # inside this package (fetched/ is filled from assets.yaml)
+  base_link_prim: base                # the fixed root link (relative to the robot prim)
+  physics_dt: 0.016666666666666666    # 1/60 s: LeIsaac's env step (decimation 1, one action per step)
+  physics_device: cuda                # GPU PhysX, as Isaac Lab (LeIsaac) simulates it: contacts and grasps follow that solver
+  render_dt: 0.03333333333333333      # 30 Hz camera frames, as the training data
+  articulation:
+    fix_root_link: true
+    self_collisions: true
+    solver_position_iterations: 4
+    solver_velocity_iterations: 4
+  physx:                              # scene-wide settings LeIsaac uses for its table-top tasks
+    bounce_threshold_velocity: 0.01
+    friction_correlation_distance: 0.00625
+
+base:
+  type: arm
+  joints: [shoulder_pan, shoulder_lift, elbow_flex, wrist_flex, wrist_roll, gripper]
+  gripper_joint: gripper
+  drive:                              # implicit PD position drives (LeIsaac sts3215 actuators), SI units
+    stiffness: 17.8                   # N m / rad
+    damping: 0.60                     # N m s / rad
+    max_effort: 10.0                  # N m
+    max_velocity: 10.0                # rad / s
+  init_joint_positions: [0, 0, 0, 0, 0, 0]          # rad, at every reset
+  # LeIsaac's grasp rule: the gripper's effort limit follows the nearest tracked object's mass (mass / 0.15 kg
+  # N m), so a light orange is not crushed or flung and a heavy plate can still be held.
+  gripper_effort_per_kg: 6.6667
+  # Rest pose a task can require at the end (degrees, +/- tolerance), from LeIsaac's SO101_FOLLOWER_REST_POSE_RANGE.
+  rest_pose_deg: {shoulder_pan: 0, shoulder_lift: -100, elbow_flex: 90, wrist_flex: 50, wrist_roll: 0, gripper: -10}
+  rest_tolerance_deg: 30
+  trajectory_max_points: 400          # longer trajectories are refused
+  # Optional benchmark mode: no simulated time passes between the end of one trajectory and the next, as LeIsaac's
+  # evaluation pauses the simulation while the policy infers. false = a real arm (it holds its last target).
+  # Measured with SmolVLA-PickOrange, seed 1, T4: holding (false) 6/15 oranges, pausing (true) 0/15.
+  pause_between_trajectories: false
+  max_pause_wall_s: 10
+  # Joint units of the real robot's driver (LeRobot so101_follower, "range_m100_100" calibration): motor value =
+  # linear map of the USD joint range onto the motor range. Policies trained on LeRobot data use these units.
+  motor_units:
+    shoulder_pan:  {joint_deg: [-110, 110], motor: [-100, 100]}
+    shoulder_lift: {joint_deg: [-100, 100], motor: [-100, 100]}
+    elbow_flex:    {joint_deg: [-100, 90],  motor: [-100, 100]}
+    wrist_flex:    {joint_deg: [-95, 95],   motor: [-100, 100]}
+    wrist_roll:    {joint_deg: [-160, 160], motor: [-100, 100]}
+    gripper:       {joint_deg: [-10, 100],  motor: [0, 100]}
+
+sensors:
+  cameras:
+    # pose: position + orientation in the parent link, quaternion w x y z; convention ros = camera +Z forward,
+    # +Y down (Isaac Lab's OffsetCfg convention="ros"). Intrinsics as a pinhole: focal length and horizontal aperture.
+    - name: front
+      parent: base
+      frame: front_camera_link
+      rate_hz: 30
+      width: 640
+      height: 480
+      jpeg_quality: 95
+      pose: {xyz: [0.0, -0.5, 0.6], quat_wxyz: [0.1650476, -0.9862856, 0.0, 0.0], convention: ros}
+      focal_length: 28.7
+      horizontal_aperture: 38.11
+      clipping: [0.01, 50.0]
+    - name: wrist
+      parent: gripper
+      frame: wrist_camera_link
+      rate_hz: 30
+      width: 640
+      height: 480
+      jpeg_quality: 95
+      pose: {xyz: [-0.001, 0.1, -0.04], quat_wxyz: [-0.404379, -0.912179, -0.0451242, 0.0486914], convention: ros}
+      focal_length: 36.5
+      horizontal_aperture: 36.83
+      clipping: [0.01, 50.0]
+
+# MuJoCo engine (design §5.13): the registry's arm with jaw pad colliders (contracts/robots_sim_contracts/mujoco_arm.py),
+# and the grasp point a scripted expert aims at an object's centre (in the gripper body frame).
+mujoco:
+  jaw_pads: fetched/mujoco/
+  grasp_point: [0.02, 0.0, -0.08]
+
+safety:
+  max_tilt_rad: null                  # fixed base: no tip-over
+  fall_height: null
+
+# LeRobot v3 dataset export (design §5.8): the layout of LeIsaac's SO-101 datasets (motor units, front + wrist at
+# 30 fps), so an exported dataset fine-tunes the same policies. Record runs with "recordDataset": the arm's bag then
+# also holds both cameras (about 5 MB per simulated second).
+dataset:
+  robot_type: so101_follower
+  fps: 30
+  state: {source: joint_state, topic: /so101/joint_states, units: motor}
+  action: {source: joint_trajectory, topic: /so101/joint_trajectory, units: motor}
+  cameras: [front, wrist]

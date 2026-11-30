@@ -1,0 +1,65 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 1
+    upAxis = "Z"
+    doc = """SO-101 cube lift (robots-sim, design §5.11): Isaac Lab's lift scene for the SO-101 rebuilt for the robots-sim
+    simulator. The Seattle lab table at (0.5, 0, 0) turned 90 deg, the grid ground plane 1.05 m below the table top,
+    the dome light of Isaac Lab's scene (0.75 grey, 3000), and a red 2.5 cm, 30 g cube on the table. The SO-101 is added
+    by the simulator at /World/Robot (spawn arm_mount). Values shared with images/rl/rl_envs/.../so101_lift/env_cfg.py,
+    which reads them from scene.yaml."""
+)
+
+def Xform "World"
+{
+    def Xform "Table" (
+        prepend references = @./fetched/isaac/Isaac/Props/Mounts/SeattleLabTable/table_instanceable.usd@
+    )
+    {
+        double3 xformOp:translate = (0.5, 0, 0)
+        quatd xformOp:orient = (0.70710678, 0, 0, 0.70710678)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+    }
+
+    def Xform "GroundPlane" (
+        prepend references = @./fetched/isaac/Isaac/IsaacLab/Environments/Grid/default_ground_plane_checker_v1/default_ground_plane.usda@
+    )
+    {
+        double3 xformOp:translate = (0, 0, -1.05)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def DomeLight "Light"
+    {
+        color3f inputs:color = (0.75, 0.75, 0.75)
+        float inputs:intensity = 3000
+    }
+
+    def Cube "Cube" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsCollisionAPI", "PhysicsMassAPI", "PhysxRigidBodyAPI", "MaterialBindingAPI"]
+    )
+    {
+        double size = 0.025
+        float physics:mass = 0.03
+        int physxRigidBody:solverPositionIterationCount = 16
+        int physxRigidBody:solverVelocityIterationCount = 1
+        float physxRigidBody:maxDepenetrationVelocity = 5
+        double3 xformOp:translate = (0.23, 0, 0.0125)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+        rel material:binding = </World/Looks/Red>
+    }
+
+    def Scope "Looks"
+    {
+        def Material "Red"
+        {
+            token outputs:surface.connect = </World/Looks/Red/Shader.outputs:surface>
+            def Shader "Shader"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.9, 0.2, 0.1)
+                token outputs:surface
+            }
+        }
+    }
+}

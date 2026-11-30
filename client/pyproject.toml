@@ -1,0 +1,22 @@
+[project]
+name = "robots-sim-client"
+version = "0.1.0"
+description = "rs: command line and Python SDK for robots-sim"
+requires-python = ">=3.10"
+dependencies = ["boto3", "pyyaml", "robots-sim-contracts"]
+
+[project.scripts]
+rs = "robots_sim_client.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["robots_sim_client"]
+
+[tool.setuptools.package-data]
+robots_sim_client = ["templates/**/*", "templates/**/.gitignore"]
+
+[tool.setuptools.exclude-package-data]
+robots_sim_client = ["**/__pycache__/*", "**/*.pyc"]

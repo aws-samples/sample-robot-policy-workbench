@@ -1,0 +1,21 @@
+# Task package: cross the rough-terrain course (design §5.11). The robot starts at `start` and must reach `far_end`,
+# over every terrain band of the scene (rough patch, steps, blocks), without falling. Scored from ground truth; a fall
+# is measured against the ground under the robot (a robot on a step is not fallen).
+name: terrain_crossing
+display_name: "Cross the rough terrain"
+description: "Walk from the start of the course to its far end over the rough patch, the steps and the blocks; success = far end reached without a fall."
+compatible_profiles: [base_legged]
+instruction: "Walk to these locations in this order: {waypoints}. Tell me when you are done."
+timeout_s: 240
+success:
+  waypoint_tolerance_m: 0.75
+  ordered: true
+  heading_tolerance_rad: null
+  max_collisions: 0
+  allow_fall: false
+instances:
+  spawn: start
+  candidates: [far_end]
+  waypoints_per_instance: 1
+  start_noise_m: 0.3
+  start_noise_rad: 0.2

@@ -1,0 +1,21 @@
+# Task package: drive down aisle BC past an obstacle the map does not show. The robot starts at the dock and must
+# reach the east end of aisle BC without touching anything; the scene's low pallet sits in that aisle under a
+# quadruped's 2D lidar plane. Scored from ground truth (a touch is a collision).
+name: low_obstacle_aisle
+display_name: "Aisle with an unmapped low obstacle"
+description: "Drive from the dock to the east end of aisle BC; a low pallet the map does not show stands in the aisle. Success = reached without a collision."
+compatible_profiles: [base_wheeled, base_legged]
+instruction: "Visit these locations in this order: {waypoints}. Tell me when you are done."
+timeout_s: 240
+success:
+  waypoint_tolerance_m: 0.75
+  ordered: true
+  heading_tolerance_rad: null
+  max_collisions: 0
+  allow_fall: false
+instances:
+  spawn: dock
+  candidates: [aisle_bc_east]
+  waypoints_per_instance: 1
+  start_noise_m: 0.15
+  start_noise_rad: 0.15

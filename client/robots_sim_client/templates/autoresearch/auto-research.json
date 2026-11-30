@@ -1,0 +1,8 @@
+{
+  "description": "{{name}}: improve a robots-sim component against a baseline.",
+  "modifiable_files": ["src/hold_pose/policy.py", "src/component.yaml"],
+  "read_only_files": ["experiment.yaml"],
+  "evaluation_command": "rs experiment run . > run.log 2>&1",
+  "metric_name": "success_rate",
+  "metric_direction": "higher_is_better"
+}

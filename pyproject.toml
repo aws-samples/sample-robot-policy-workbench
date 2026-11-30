@@ -1,0 +1,3 @@
+[tool.pytest.ini_options]
+pythonpath = ["client", "contracts", "api", "images/runner", "images/control", "images/dataset"]
+testpaths = ["tests"]

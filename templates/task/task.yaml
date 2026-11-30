@@ -1,0 +1,24 @@
+# Task package: __NAME__. Created by scripts/new_package.py from templates/task.
+# Field reference: docs/extending.md#taskyaml. A task is what an episode asks of the robot and how ground truth
+# scores it. Waypoints are picked from the scene's named locations, so a task works in every scene that has them.
+name: __NAME__
+display_name: "__DISPLAY__"
+description: "One sentence for the web app."
+compatible_profiles: [base_wheeled, base_legged]      # robots with any of these profiles can run it
+instruction: "Visit these locations in this order: {waypoints}. Tell me when you are done."   # {waypoints} is filled in
+timeout_s: 360                     # simulated seconds per episode
+# interactive: true                # operator chat session instead of a fixed instruction (see tasks/operator_chat)
+# requires_llm: true               # only control stacks with uses_llm: true can run it
+success:                           # judged from ground truth only
+  waypoint_tolerance_m: 0.75       # a waypoint is reached when the robot's base comes this close
+  ordered: true                    # waypoints must be reached in the given order
+  heading_tolerance_rad: null      # set (e.g. 0.6) to also require the location's heading
+  max_collisions: 0                # collisions allowed (footprint touching a scene obstacle box)
+  allow_fall: false
+instances:                         # how each episode is generated (seeded: same seed -> same episodes)
+  spawn: dock                      # start location (scene spawn or location name)
+  candidates: [aisle_ab_west, aisle_ab_east, loading_bay, north_corner, south_corner]   # names missing in a scene are skipped
+  waypoints_per_instance: 3        # how many candidates each episode visits
+  # return_to: dock                # optional final waypoint
+  start_noise_m: 0.15              # random start offset (m), domain randomisation
+  start_noise_rad: 0.15

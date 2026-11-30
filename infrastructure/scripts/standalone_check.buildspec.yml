@@ -1,0 +1,13 @@
+# Buildspec of the standalone check (standalone_check.sh): on the robots-sim-images-arm64 project, as an edge device.
+version: 0.2
+phases:
+  pre_build:
+    commands:
+      - aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $REGISTRY
+      - uname -m; nproc; free -g | head -2
+  build:
+    commands:
+      - REGISTRY=$REGISTRY TAG=${TAG:-latest-arm64} PACKAGES=packages EPISODES=${EPISODES:-2} WORLD=${WORLD:-kinematic} OUT=$PWD/out bash infrastructure/scripts/standalone_check_run.sh
+  post_build:
+    commands:
+      - for f in out/*.log; do echo "==== $f"; tail -n 25 "$f"; done

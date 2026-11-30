@@ -1,0 +1,19 @@
+# One experiment: the candidate and the baseline run the same seeded episodes; the platform scores them.
+name: {{name}}
+scene: so101_table_lift
+task: lift_cube
+robot: so101
+engine: isaac            # isaac | mujoco (screening)
+candidate:
+  component: src            # the folder under study (component.yaml), pushed as a bundle for every experiment
+baseline:
+  controller: smolvla       # a catalog stack and model: the reference to beat
+  model: lift_smolvla_scripted
+metric: success_rate     # success_rate | falls | collisions | duration_s
+episodes: 10
+seeds:
+  development: 42        # free for the searcher; the sealed seeds are the platform's
+budget:
+  episodes: 400          # the process refuses to start an experiment that would exceed these
+  usd: 50
+  wall_min: 90

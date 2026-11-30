@@ -1,0 +1,10 @@
+# External assets: downloaded at publish / dev time into fetched/ (git-ignored) and uploaded with the package.
+# The robot's USD is a library asset: the Nova Carter USD from the Isaac Sim 6.2 asset library, copied with every
+# file it uses (sublayers, references, payloads, materials, textures). The simulator still loads sim.usd from the
+# asset library at run time; this copy makes the package self-contained (and gives the web app its 3D preview).
+assets:
+  - name: nova_carter
+    library: Isaac/Robots/NVIDIA/NovaCarter/nova_carter.usd
+    manifest_sha256: aa2a76bc1274f16d1a986609f2e99b724702dbba5c4bf897a6d7747bd6501427   # every copied file + its SHA-256
+    dest: fetched/isaac/
+    licence: "NVIDIA Isaac Sim asset library (see the LICENSE file in Isaac/Robots/NVIDIA/NovaCarter)"

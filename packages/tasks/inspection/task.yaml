@@ -1,0 +1,21 @@
+# Task package: inspection patrol. Like waypoint_nav, but at every stop the robot must face the stated heading
+# (the inspection target) and the patrol ends back at the dock.
+name: inspection
+display_name: "Inspection patrol"
+description: "Visit inspection points facing each target heading, then return to the dock."
+compatible_profiles: [base_wheeled, base_legged]
+instruction: "Patrol and inspect: {waypoints}. At each point face the given heading. Then return to the dock and report."
+timeout_s: 480
+success:
+  waypoint_tolerance_m: 0.75
+  ordered: true
+  heading_tolerance_rad: 0.6
+  max_collisions: 0
+  allow_fall: false
+instances:
+  spawn: dock
+  candidates: [aisle_ab_east, aisle_bc_east, loading_bay, north_corner, south_corner]
+  waypoints_per_instance: 2
+  return_to: dock
+  start_noise_m: 0.15
+  start_noise_rad: 0.15
