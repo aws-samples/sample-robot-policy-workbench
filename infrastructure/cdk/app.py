@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from stacks.fleet_stack import FleetStack  # noqa: E402
 from stacks.platform_stack import PlatformStack  # noqa: E402
 from stacks.training_stack import TrainingStack  # noqa: E402
+from solution import UserAgentAspect, description  # noqa: E402
 
 app = cdk.App()
 region = app.node.try_get_context("region") or "eu-west-2"
@@ -39,17 +40,18 @@ control_gpu_types = (app.node.try_get_context("controlGpuInstanceTypes") or "g4d
 control_gpu_max = int(app.node.try_get_context("controlGpuMaxInstances") or 2)
 
 platform = PlatformStack(app, "RobotsSimPlatform", env=env, retain_data=retain,
-                         description="robots-sim: sign-in, API, web app, run records and artefacts")
+                         description=description())
 fleet = FleetStack(app, "RobotsSimFleet", platform=platform, instance_types=instance_types, max_instances=max_instances,
                    min_instances=min_instances, image_tag=image_tag,
                    gpu_parent_ami=gpu_parent_ami, control_gpu_types=control_gpu_types, control_gpu_max=control_gpu_max,
-                   env=env, description="robots-sim: GPU fleet (pinned-driver AMI, ECR + image builds, VPC, ECS)")
+                   env=env, description=description("F", "GPU Fleet"))
 fleet.add_dependency(platform)
 # model training on SageMaker (design §5.10): independent of the fleet; deploy and destroy it on its own
 training_types = app.node.try_get_context("trainingInstanceTypes")
 training = TrainingStack(app, "RobotsSimTraining", platform=platform, env=env,
                          instance_types=training_types.split(",") if training_types else None,
-                         description="robots-sim: model training (SageMaker training jobs, trainer image)")
+                         description=description("T", "Model Training"))
 training.add_dependency(platform)
 cdk.Tags.of(app).add("project", "robots-sim")
+cdk.Aspects.of(app).add(UserAgentAspect())   # USER_AGENT_STRING on every Lambda function and ECS container
 app.synth()

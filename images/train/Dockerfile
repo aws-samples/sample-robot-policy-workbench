@@ -44,6 +44,7 @@ RUN mkdir -p ${TORCH_HOME}/hub/checkpoints \
 COPY images/train/trainer/*.py images/train/trainer/*.sh /opt/ml/code/
 # the log parser metrics_tap.py uses (shared with the robots-sim API: one definition of a metrics point)
 COPY contracts/robots_sim_contracts/training_metrics.py /opt/ml/code/training_metrics.py
+COPY contracts/robots_sim_contracts/solution_user_agent.py /opt/ml/code/solution_user_agent.py
 COPY images/train/trainer/policies/ /opt/ml/code/policies/
 COPY images/train/trainer/sagemaker/train_entrypoint.sh /opt/ml/code/train_entrypoint.sh
 RUN chmod +x /opt/ml/code/*.sh

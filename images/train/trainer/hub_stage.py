@@ -75,12 +75,11 @@ def list_repo_files(repo_id: str, revision, repo_type: str, token):
 
 
 def read_secret(name: str) -> str:
+    import solution_user_agent  # noqa: F401  (AWS Solution user-agent token; must precede the boto3 client)
     import boto3
-    from botocore.config import Config
     region = os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION")
-    # USER_AGENT_STRING is the solution user-agent token pipeline/hub.py put in the job environment (no repo to read it
-    # from in here); unset means an unlabelled call, never a failure
-    sm = boto3.client("secretsmanager", region_name=region, config=Config(user_agent_extra=os.environ.get("USER_AGENT_STRING", "")))
+    # the token arrives as USER_AGENT_STRING (the API sets it in the job environment); unset means an unlabelled call
+    sm = boto3.client("secretsmanager", region_name=region)
     v = sm.get_secret_value(SecretId=name)
     s = v.get("SecretString") or ""
     try:

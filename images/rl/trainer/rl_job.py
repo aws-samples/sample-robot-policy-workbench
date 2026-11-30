@@ -71,6 +71,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # training_metrics.py, policy_bundle.py sit next to this file
+from robots_sim_contracts import solution_user_agent  # noqa: E402,F401  (AWS Solution user-agent token; before any boto3 client)
 
 LAB = Path(os.environ.get("ISAACLAB_PATH", "/workspace/isaaclab"))
 OUT = Path("/opt/ml/model")

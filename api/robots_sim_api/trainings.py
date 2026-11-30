@@ -32,6 +32,7 @@ import uuid
 from abc import ABC, abstractmethod
 from typing import Any
 
+from robots_sim_contracts import solution_user_agent
 from robots_sim_contracts.dataset import DATASET_ITEM, DATASET_PREFIX, features_summary
 from robots_sim_contracts.packages import model_fits
 from robots_sim_contracts.training_metrics import METRIC_DEFINITIONS, RL_METRIC_DEFINITIONS
@@ -769,7 +770,7 @@ def _rl_spec(backend: TrainingBackend, t: dict[str, Any], stage: str, *, max_run
         # Isaac Sim loads robot USD and RTX configuration from NVIDIA's asset server at run time (wiki: isaac-asset-server
         # dependency), so unlike the fine-tuning jobs this one needs internet access.
         "EnableNetworkIsolation": False, "ProfilerConfig": {"DisableProfiler": True},
-        "Environment": {"PYTHONUNBUFFERED": "1"},
+        "Environment": {"PYTHONUNBUFFERED": "1", **solution_user_agent.job_environment()},
         "Tags": [{"Key": "project", "Value": "robots-sim"}, {"Key": "robots-sim:trainingId", "Value": tid},
                  {"Key": "robots-sim:stage", "Value": stage}, {"Key": "robots-sim:kind", "Value": "rl"}],
     } | ({"EnableManagedSpotTraining": True,
@@ -844,7 +845,7 @@ def _spec(backend: TrainingBackend, t: dict[str, Any], stage: str, *, max_runtim
                            "VolumeSizeInGB": 50 if stage == "stage" else int(cfg.get("volumeGb") or 100)},
         "StoppingCondition": {"MaxRuntimeInSeconds": int(max_runtime_s)},
         "EnableNetworkIsolation": isolate, "ProfilerConfig": {"DisableProfiler": True},
-        "Environment": {"PYTHONUNBUFFERED": "1"},
+        "Environment": {"PYTHONUNBUFFERED": "1", **solution_user_agent.job_environment()},
         "Tags": [{"Key": "project", "Value": "robots-sim"}, {"Key": "robots-sim:trainingId", "Value": tid},
                  {"Key": "robots-sim:stage", "Value": stage}],
     }

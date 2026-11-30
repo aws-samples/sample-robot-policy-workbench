@@ -22,6 +22,7 @@ snapshot_download('HuggingFaceTB/SmolVLM-500M-Instruct', revision='${SMOLVLM_REV
  && du -sh /opt/models/SmolVLM-500M-Instruct
 COPY images/control/robots_sim_control/openpi_wire.py /opt/robots-sim/robots_sim_simvla/openpi_wire.py
 COPY images/simvla/robots_sim_simvla /opt/robots-sim/robots_sim_simvla
+COPY contracts/robots_sim_contracts/solution_user_agent.py /opt/robots-sim/robots_sim_simvla/solution_user_agent.py
 ENV PYTHONPATH=/opt/robots-sim:/opt/simvla SIMVLA_DIR=/opt/simvla SMOLVLM_PATH=/opt/models/SmolVLM-500M-Instruct \
     HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 PYTHONUNBUFFERED=1 TF_CPP_MIN_LOG_LEVEL=3
 RUN python3 -c "import robots_sim_simvla.simvla_ext as e; print(e.joint_space(6))" \
