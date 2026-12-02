@@ -1,0 +1,24 @@
+# robots-sim demos for sample-aws-autoresearch
+
+Demo projects that use robots-sim as a domain extension of
+[sample-aws-autoresearch](https://github.com/aws-samples/sample-aws-autoresearch).
+
+Install the extension in an autoresearch deployment first (`../autoresearch/build.py`, then
+`./scripts/deploy.sh -c extensions=<out>/robots-sim` there). Then create a project from a demo: upload the demo
+folder as the project's bootstrap directory (its `auto-research.json` holds the settings, `setup.sh` and `src/` the
+project). The researcher is a Graviton `m8g.large` in local mode; robots-sim runs the simulation and the training, and
+every call counts against the project's budget.
+
+| Demo | Simulator | Question |
+|---|---|---|
+| [`so101-pickorange-isaac-sim`](./so101-pickorange-isaac-sim/) | Isaac Sim | Improve the published SmolVLA PickOrange checkpoint where it was trained. Slow (evaluations take 1-2 h) and no scripted expert. |
+| [`so101-pickorange-mujoco`](./so101-pickorange-mujoco/) | MuJoCo | Make that checkpoint work in a second simulator. Fast (evaluations take minutes), with a scripted expert, DART and DAgger. Baseline: 0/20 in MuJoCo. |
+
+Both use one skill, `../autoresearch/skill/SKILL.md`, which reads the simulator from the project's `experiment.yaml`
+(`engine: isaac` or `engine: mujoco`).
+
+## Provenance and licensing
+
+PickOrange is LeIsaac's task (LightwheelAI, Apache-2.0). The MuJoCo project uses it as robots-sim ports it to MuJoCo.
+The baseline checkpoint is `wsagi/SmolVLA-PickOrange` and the demonstrations are `LightwheelAI/leisaac-pick-orange`
+on the Hugging Face Hub (their licences as declared there). The harnesses are original code.

@@ -43,8 +43,9 @@ In the code the workbench keeps its short name **robots-sim**: the `rs` command,
   [sample-aws-autoresearch](https://github.com/aws-samples/sample-aws-autoresearch), with budgets, a result cache, a
   baseline scored once, and sealed seeds for the final confirmation. The workbench installs into that AI Researcher as
   a **domain extension** (`integrations/autoresearch/`): each research project gets its own workbench user, the `rs`
-  client and a skill, and every call it makes counts against the project's budget. Its demo
-  (`demos/so101-pickorange-mujoco`) asks the agent to make a VLA trained in Isaac Sim work in MuJoCo.
+  client and a skill, and every call it makes counts against the project's budget. Its demos
+  ([`integrations/demos`](integrations/demos/)) work on the same PickOrange task: one asks the agent to improve a VLA in
+  Isaac Sim, the other to make a VLA trained in Isaac Sim work in MuJoCo.
 
 Architecture and design decisions: [docs/design.md](docs/design.md).
 

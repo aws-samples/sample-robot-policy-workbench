@@ -1,0 +1,24 @@
+# READ-ONLY. One experiment: the candidate (candidate.yaml) and the baseline play the same 30 seeded PickOrange
+# episodes in MuJoCo on robots-sim, which scores them from the simulator's ground truth. The metric is the mean number
+# of oranges on the plate at the end of an episode (0-3); success (all three, arm at rest) is reported next to it.
+# The baseline is scored once and reused by every later experiment. evaluate.sh runs it and writes metrics.json.
+name: so101-pickorange-mujoco
+scene: leisaac_kitchen_orange
+task: pick_orange
+robot: so101
+engine: mujoco
+candidate: candidate.yaml          # the agent's file: what is evaluated and, optionally, how it is trained first
+baseline:                          # the published LeIsaac checkpoint, as released (trained on Isaac Sim data)
+  controller: smolvla
+  model: smolvla_pickorange_15k
+metric: items_placed
+episodes: 30
+params:                            # both sides, every experiment
+  EPISODE_TIMEOUT_SCALE: 0.75      # 90 s of the task's 120 s
+  STALL_STOP_S: 20                 # an episode that has not moved for 20 s ends
+seeds:
+  development: 42                  # the evaluation episodes; sealed seeds stay with the project owner
+budget:
+  usd: 150                         # this process refuses new experiments beyond it (the project budget caps all spend)
+  wall_min: 90                     # one evaluation at most (evaluate.sh may return 76 sooner: run it again)
+  train_wall_min: 240              # one training (mixture + fine-tuning) at most

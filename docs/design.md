@@ -1523,8 +1523,7 @@ robots-sim provides:
   metric's fields, exit codes 75 and 76, and that the harness's "training time budget" does not apply to robots-sim
   jobs.
 
-**The demo** (`demos/so101-pickorange-mujoco` in sample-aws-autoresearch): make the published SmolVLA PickOrange
-checkpoint, trained on Isaac Sim data, work in MuJoCo. It completed none of 20 episodes there (one orange reached the
+**The demos** `integrations/demos/` in this repository:  `so101-pickorange-isaac-sim` improves the checkpoint on Isaac Sim, where one evaluation takes 1-2 h. `so101-pickorange-mujoco` make the published SmolVLA PickOrange checkpoint, trained on Isaac Sim data, work in MuJoCo. It completed none of 20 episodes there (one orange reached the
 plate once). The read-only harness scores `items_placed` over 30 seeded episodes (seed 42) with
 `EPISODE_TIMEOUT_SCALE: 0.75` and `STALL_STOP_S: 20`; the agent edits `candidate.yaml` and its components. Project
 settings that fit it: experiment timeout 300 min, patience 8, a budget of about $150. A first run (before the dense

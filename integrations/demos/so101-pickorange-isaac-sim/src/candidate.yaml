@@ -1,0 +1,13 @@
+# MODIFIABLE. What experiment.yaml's candidate is. Start: the published checkpoint as released, so the first
+# experiment measures it against itself (gain 0) and gives the noise of a 20-episode estimate.
+model: smolvla_pickorange_15k        # a catalog model, one imported from the Hub (rs model import), or one trained here
+controller: smolvla                  # the control stack that runs LeRobot policies
+inference:
+  instruction: "Grab orange and place into plate"   # the training data's instruction, verbatim
+# training:                          # optional: train first, then evaluate the trained model (see the robots-sim skill)
+#   recipe: smolvla_base
+#   initFrom: smolvla_pickorange_15k
+#   dataset: {mix: [{dataset: <LeIsaac dataset id>}, {dataset: <successful rollouts dataset id>, episodes: 20}]}
+#   steps: 5000
+#   acceptLicence: true
+#   imageAugmentation: true          # also learningRate, weightDecay, freezeVisionEncoder, chunkSize, seed

@@ -1,0 +1,10 @@
+{
+  "description": "Raise a VLA's score (oranges placed per episode) on PickOrange in Isaac Sim (SO-101, three oranges onto a plate), with robots-sim.",
+  "modifiable_files": ["src/candidate.yaml", "src/components/**"],
+  "read_only_files": ["src/experiment.yaml", "src/evaluate.sh"],
+  "evaluation_command": "cd src && bash evaluate.sh > ../run.log 2>&1",
+  "metric_name": "items_placed",
+  "metric_direction": "higher_is_better",
+  "compute": {"experiment_runner": "local", "researcher_instance_type": "m8g.large"},
+  "extensions": ["robots-sim"]
+}
