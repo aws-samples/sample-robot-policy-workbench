@@ -8,8 +8,6 @@ Policies, control stacks and trainers can come from a folder of your git reposit
 researcher can search over them through one command. Everything runs in your AWS account, on fleets that scale to zero,
 from a web app with sign-in, a command line (`rs`) or a Python SDK, with the cost of every job.
 
-Repository: [aws-samples/sample-robot-policy-workbench](https://github.com/aws-samples/sample-robot-policy-workbench).
-
 > 📝 **Blog posts**
 > - [Introducing the Robot Policy Workbench: train, evaluate and compare robot policies on AWS](https://builder.aws.com/content/3MvBXhsDDPrZV9eo0Q90sa4DpDi/introducing-the-robot-policy-workbench-train-evaluate-and-compare-robot-policies-on-aws): the release of this project.
 > - [Let an AI researcher improve a robot policy: the Robot Policy Workbench as an AWS Autoresearch extension](https://builder.aws.com/content/3MvCjRM1eISaqmGrdER2kJFCAxp/let-an-ai-researcher-improve-a-robot-policy-the-robot-policy-workbench-as-an-aws-autoresearch-extension): the integration with [sample-aws-autoresearch](https://github.com/aws-samples/sample-aws-autoresearch).
