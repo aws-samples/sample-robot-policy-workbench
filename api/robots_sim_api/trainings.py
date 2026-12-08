@@ -588,6 +588,29 @@ def _init_from(name: Any, recipe: str, r: dict[str, Any], robot: str) -> dict[st
     return {"model": name, "s3Prefix": f"{prefix}/{weights}/" if weights not in ("", ".") else f"{prefix}/"}
 
 
+def _fauna_init(store: RunStore, name: Any, recipe: str, r: dict[str, Any]) -> dict[str, Any]:
+    """``initFrom`` of a Sprout training: a catalog model that a Sprout training of the same fauna-lab config produced (or Fauna's
+    example policy of it); the job starts from that checkpoint and trains ``iterations`` more."""
+    if not isinstance(name, str) or not name:
+        raise ApiError(400, "'initFrom' must name a model")
+    if r.get("import_checkpoint"):
+        raise ApiError(400, f"recipe {recipe} exports Fauna's example policy and trains nothing: 'initFrom' does not apply")
+    doc = catalog.get("models", name)["doc"]
+    tid = (doc.get("source") or {}).get("training")
+    if doc.get("policy_type") != r["policy_type"] or not tid:
+        raise ApiError(400, f"model {name} is not a Sprout policy that a training job produced")
+    try:
+        src = _get(store, str(tid))
+    except TrainingNotFound as e:
+        raise ApiError(400, f"'initFrom': the training job {tid} of model {name} is gone") from e
+    sr = RL_RECIPES[src["recipe"]]
+    if src.get("status") != "succeeded" or sr.get("fauna_config") != r.get("fauna_config"):
+        raise ApiError(400, f"model {name} came from {src['recipe']} ({src.get('status')}); recipe {recipe} continues only a "
+                            f"succeeded training of the same fauna-lab config ({r.get('fauna_config')})")
+    return {"model": name, "trainingId": src["trainingId"], "recipe": src["recipe"],
+            **({"checkpoint": sr["import_checkpoint"]} if sr.get("import_checkpoint") else {})}
+
+
 class _BackendText:
     """``get_text`` over the training backend's S3 reads (the component resolver's interface)."""
 
@@ -654,17 +677,28 @@ def _validate_rl(store: RunStore, backend: TrainingBackend, recipe: str, payload
             raise ApiError(400, f"'resumeFrom': no training job {payload['resumeFrom']}") from e
         if src.get("recipe") != recipe or src.get("status") not in TERMINAL:
             raise ApiError(400, "'resumeFrom' must be a finished training job of the same recipe")
-        resume = {"trainingId": src["trainingId"], "iterations": src.get("iterations")}
-        if src.get("iterations") and iterations <= int(src["iterations"]):
-            raise ApiError(400, f"'iterations' is the total after resuming: more than the {src['iterations']} "
+        # a Sprout training cut at its wall-clock limit trained fewer iterations than it was asked for
+        trained = ((src.get("result") or {}).get("iterationsDone") if src.get("trainWallMin") else None) or src.get("iterations")
+        resume = {"trainingId": src["trainingId"], "iterations": trained}
+        if trained and iterations <= int(trained):
+            raise ApiError(400, f"'iterations' is the total after resuming: more than the {trained} "
                                 f"{src['trainingId']} already trained")
     wall = payload.get("trainWallMin")
     if wall is not None and (r.get("trainer") != "fauna_lab" or r.get("import_checkpoint") or isinstance(wall, bool)
                              or not isinstance(wall, int) or not 5 <= wall <= 720):
         raise ApiError(400, "'trainWallMin' (a Sprout training only) is an integer number of minutes in [5, 720]: the "
                             "training is cut at that wall-clock time and its newest checkpoint is exported")
-    if r.get("trainer") == "fauna_lab" and (spot or payload.get("resumeFrom")):
-        raise ApiError(400, "Sprout (fauna-lab) trainings run on-demand and do not resume yet: drop 'spot' and 'resumeFrom'")
+    if r.get("trainer") == "fauna_lab" and spot and (r.get("import_checkpoint") or payload.get("resumeFrom") or payload.get("initFrom")):
+        raise ApiError(400, "'spot' with 'resumeFrom' or 'initFrom' (a restart would resume from the wrong checkpoint), or on an "
+                            "example policy (it trains nothing): drop one of them")
+    init = None
+    if payload.get("initFrom") is not None:
+        if r.get("trainer") != "fauna_lab":
+            raise ApiError(400, f"recipe {recipe} does not take 'initFrom' (Sprout recipes continue a model's checkpoint)")
+        if resume:
+            raise ApiError(400, "'initFrom' and 'resumeFrom' together: choose one (resumeFrom: the total of iterations; "
+                                "initFrom: this many more, from a model)")
+        init = _fauna_init(store, payload["initFrom"], recipe, r)
     smoke = payload.get("smoke", True)
     if not isinstance(smoke, bool):
         raise ApiError(400, "'smoke' must be a boolean")
@@ -687,9 +721,6 @@ def _validate_rl(store: RunStore, backend: TrainingBackend, recipe: str, payload
         plugin = resolve_component(_BackendText(backend), payload["component"], str(r["robot"]))
         if plugin["kind"] != "recipe" or plugin.get("engine") != "fauna_lab":
             raise ApiError(400, f"component {plugin['name']!r} is not a fauna_lab recipe (kind recipe, engine fauna_lab)")
-        if plugin.get("train"):
-            raise ApiError(400, "a component with a 'train' entry (a whole trainer of its own) is not supported yet: "
-                                "use 'register' to add algorithms, critics, rewards and hooks to fauna-lab's trainer")
     arm = payload.get("armAction")
     if arm is not None and arm not in (r.get("arm_actions") or []):
         raise ApiError(400, f"'armAction' must be one of {r.get('arm_actions') or []} for recipe {recipe}")
@@ -705,7 +736,7 @@ def _validate_rl(store: RunStore, backend: TrainingBackend, recipe: str, payload
             "robot": r["robot"], "controlStacks": [], "modelName": name, "task": r["task"],
             "displayName": str(payload.get("displayName") or name)[:120], "iterations": iterations, "steps": iterations,
             "numEnvs": envs, "seed": seed, "instanceType": instance, "spot": spot, "smoke": smoke,
-            **({"resumeFrom": resume} if resume else {}),
+            **({"resumeFrom": resume} if resume else {}), **({"initFrom": init} if init else {}),
             "acceptLicence": True, "licenceClass": r["licence"]["class"],
             "estimatedHours": _capped_hours(rl_estimate_hours(recipe, instance, iterations), wall),
             **({"expertDatasetId": time.strftime("%Y%m%d-%H%M%S-", time.gmtime()) + uuid.uuid4().hex[:6]}
@@ -747,9 +778,22 @@ def _rl_hps(t: dict[str, Any], *, smoke: bool, publish_s3: str, bucket: str = ""
             hp["import_checkpoint"] = r["import_checkpoint"]
         if t.get("trainWallMin") and not smoke:
             hp["train_wall_s"] = int(t["trainWallMin"]) * 60
+        if t.get("spot") and not smoke:             # checkpoints go to S3 while training; a restart resumes from its own
+            hp.update(sync_every_s=300, resume_optional="true",
+                      resume_s3=publish_s3.rstrip("/").rsplit("/", 1)[0] + "/logs/")
+        if t.get("initFrom") and not smoke:         # a model's checkpoint, and this many more iterations
+            i0 = t["initFrom"]
+            if i0.get("checkpoint"):
+                hp["init_checkpoint"] = i0["checkpoint"]
+            else:
+                hp["resume_s3"] = f"s3://{bucket}/{checkpoint_prefix(i0['trainingId'], 'train')}{i0['recipe']}/logs/"
+            hp["resume_additional"] = "true"
+        if t.get("resumeFrom") and not smoke:       # the finished job's newest checkpoint: fauna-lab's own resume
+            hp["resume_s3"] = f"s3://{bucket}/{checkpoint_prefix(t['resumeFrom']['trainingId'], 'train')}{t['recipe']}/logs/"
         if t.get("component"):
             c = t["component"]
             hp.update(component_s3=f"s3://{bucket}/sources/{c['bundle']}/", component_register=c.get("register") or "",
+                      component_train=c.get("train") or "",
                       component_params=json.dumps(c.get("params") or {}, separators=(",", ":")))
         # the velocity-tracking evaluation of the exported bundle (fauna_evaluate.py); the harness is fixed in the image
         hp.update(eval_episodes=8 if smoke else (r.get("eval") or {}).get("episodes", 0), eval_seed=4242, eval_terrain="flat")
@@ -1166,6 +1210,8 @@ def _rl_completed(store: RunStore, backend: TrainingBackend, t: dict[str, Any], 
     extra_models = _reference_model(backend, t, summary, prefix)
     if extra_models:
         extra["extraModels"] = extra_models
+    if result.get("media"):
+        result["media"] = _shipped_reference(store, t, result["media"])
     _set(store, tid, {"stages": stages, "status": "succeeded", "finishedAt": _now_iso(), "model": doc,
                       "packagePrefix": prefix.rstrip("/"), "result": result["result"],
                       **({"media": result["media"]} if result.get("media") else {}),
@@ -1468,6 +1514,31 @@ def start_waiting(store: RunStore, backend: TrainingBackend) -> list[str]:
             busy.add(after.get("instanceType"))
             started.append(t["trainingId"])
     return started
+
+
+SHIPPED_KEYS = ("episodes", "tracking_score", "fall_rate", "rms_lin", "rms_ang", "peak_current_a", "action_rate")
+
+
+def _shipped_reference(store: RunStore, t: dict[str, Any], media: dict[str, Any]) -> dict[str, Any]:
+    """A Sprout training's evaluation beside Fauna's shipped policy of the same family (the ``<recipe>_example`` training), when
+    both were scored by the same harness (episodes, seed, terrain): the result page's reference column."""
+    r = RL_RECIPES[t["recipe"]]
+    ev = media.get("evaluation") or {}
+    if r.get("trainer") != "fauna_lab" or r.get("import_checkpoint") or not (ev.get("ours") or {}).get("tracking_score"):
+        return media
+    shipped = [x for x in store.list_items(TRAINING_ITEM)
+               if x.get("recipe") == f"{t['recipe']}_example" and x.get("status") == "succeeded"]
+    if not shipped:
+        return media
+    src = max(shipped, key=lambda x: x.get("finishedAt", ""))
+    sev = ((src.get("media") or {}).get("evaluation") or {})
+    same = (sev.get("seed"), (sev.get("ours") or {}).get("episodes")) == (ev.get("seed"), (ev["ours"]).get("episodes"))
+    if not same or (sev.get("harness") or {}) != (ev.get("harness") or {}):
+        return media
+    ref = {k: sev["ours"][k] for k in SHIPPED_KEYS if k in sev["ours"]}
+    note = f"Fauna's shipped policy ({RL_RECIPES[src['recipe']].get('imported_iterations')} iterations), model {src.get('modelName')}"
+    return {**media, "reference": {"kind": "shipped", "available": True, "note": note},
+            "evaluation": {**ev, "reference": ref}}
 
 
 def _media_urls(media: dict[str, Any] | None, backend: TrainingBackend) -> dict[str, Any] | None:

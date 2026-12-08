@@ -1557,8 +1557,8 @@ installs the packages Isaac Lab's venv lacks at fauna-lab's locked versions, and
 - **The job** (`images/rl/trainer/fauna_job.py`, chosen by `rl_job.py` for `trainer: fauna_lab`): fauna-lab's `train.py`
   through `fauna_train.py` (which also applies the runner overrides, for which fauna-lab has no flag), export of the newest
   checkpoint to a **deploy bundle** (`policy.onnx`, `settings.json`, `metadata.json`), validation by fauna-lab's validator and by
-  `fauna_runtime.load_bundle`, then the evaluation below. Same `[metrics]` lines, SUMMARY.json and smoke gate as §5.11. No Spot,
-  no resume, no reel yet.
+  `fauna_runtime.load_bundle`, then the evaluation below. Same `[metrics]` lines, SUMMARY.json and smoke gate as §5.11. Spot and
+  `resumeFrom` / `initFrom` work through fauna-lab's own resume (the job syncs checkpoints to S3 and restarts from its own); no reel yet.
 - **The bundle runtime** (`contracts/robots_sim_contracts/fauna_runtime.py`): NumPy and ONNX Runtime, no Isaac or ROS import.
   It reads a bundle, refuses what the robot would refuse (schema, 50 Hz, joint lists, inputs outside the robot's observations,
   missing outputs, hashes) and what a candidate could abuse (operators outside the standard domains, weights stored outside the
@@ -1570,6 +1570,13 @@ installs the packages Isaac Lab's venv lacks at fauna-lab's locked versions, and
   exported **graph** is run through `fauna_runtime` and its `actions` output steps the environment, as fauna-lab's `run.py`
   steps it with the wrapper's. `tracking_score` is the share of steps within tolerance, zero after a fall. The result is in the
   job's SUMMARY.json (`evaluation.ours`, with per-episode values) and in the training's `media.evaluation`.
+- **Plugins** (`images/rl/trainer/fauna_plugin.py`): a pushed component (`kind: recipe`, `engine: fauna_lab`) adds code to the vendor's
+  trainer through an `api` object the platform owns: `register(api, params)` adds algorithms, actor-critics, hooks, environment
+  patches or a replacement rollout engine, and `train(ctx, params)` replaces the single training session by the plugin's own
+  pipeline around the vendor's launcher (it may choose which checkpoint is exported). Every registration is printed and recorded in the
+  job's summary. What a plugin cannot change is fixed elsewhere: the exported bundle must pass the deploy-bundle checks and the
+  evaluation runs in another process on the exported graph. Components come from one organization's own researchers and are not
+  sandboxed beyond that.
 - **Experiments** (`client/robots_sim_client/experiment_train.py`, `engine: fauna`): the score of a candidate is its training
   job's evaluation, compared episode by episode with a baseline model's (same harness required), under `limits` on the
   training block and `constraints` on the evaluation.

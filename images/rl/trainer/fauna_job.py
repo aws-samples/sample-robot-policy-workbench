@@ -28,6 +28,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fauna_plugin  # noqa: E402  (the plugin loader: chosen_checkpoint)
 import rl_job as base  # noqa: E402  (helpers: hp, phase, run, diag, upload_dir, prune_*, newest_checkpoint, parse_train_log)
 
 FAUNA = Path(os.environ.get("FAUNA_LAB_PATH", "/opt/fauna-lab"))
@@ -58,10 +59,13 @@ def _fetch_component(s3_uri: str, dest: Path) -> Path:
 def plugin_args(h: dict, work: Path, agent_ov: dict) -> list[str]:
     """The command-line arguments every fauna-lab process of the job takes for the candidate's plugin and runner overrides."""
     out = ["--agent-overrides", json.dumps(agent_ov)]
-    if h.get("component_s3") and h.get("component_register"):
+    if h.get("component_s3") and (h.get("component_register") or h.get("component_train")):
         folder = _fetch_component(str(h["component_s3"]), work / "plugin")
-        out += ["--component-dir", str(folder), "--component-register", str(h["component_register"]),
-                "--component-params", str(h.get("component_params") or "{}")]
+        out += ["--component-dir", str(folder), "--component-params", str(h.get("component_params") or "{}")]
+        if h.get("component_register"):
+            out += ["--component-register", str(h["component_register"])]
+        if h.get("component_train"):
+            out += ["--component-train", str(h["component_train"])]
     return out
 
 
@@ -129,6 +133,19 @@ def check_fauna_bundle(d: Path) -> dict:
     except Exception as e:  # noqa: BLE001 - BundleValidationError lists every problem
         return {"ok": False, "error": f"fauna_lab.deploy: {e}"[:600]}
     return out
+
+
+def resume_config(cfg: dict, checkpoint: Path) -> dict:
+    """``cfg`` with fauna-lab's own resume switched on from ``checkpoint`` (its runner restores the weights, the optimizer and
+    the iteration counter, and the curriculum state)."""
+    params = cfg["training"].setdefault("resume_train_params", {})
+    params.update(resume_training=True, resume_path=str(checkpoint), resume_curriculum=True)
+    return cfg
+
+
+def iterations_left(total: int, done: int) -> int:
+    """How many more iterations a run resumed at checkpoint ``done`` trains to reach ``total`` (at least one)."""
+    return max(1, total - done - 1)
 
 
 def _export_and_finish(h: dict, summary: dict, ck: Path, cfg_path: Path, work: Path, published: Path, py: list[str],
@@ -262,6 +279,29 @@ def main() -> int:
     # ``environment.seed`` (fixed at 42 in the shipped configs), so a seed set only in ``training`` changed nothing
     cfg["training"]["seed"] = seed
     cfg.setdefault("environment", {})["seed"] = seed
+    resumed = None
+    if h.get("stage") != "smoke" and (h.get("init_checkpoint") or h.get("resume_s3")):
+        if h.get("init_checkpoint"):                       # Fauna's example policy: a checkpoint of the checkout
+            ck0 = (FAUNA / str(h["init_checkpoint"])).resolve()
+            got = (ck0, None) if ck0.is_file() and FAUNA.resolve() in ck0.parents else None
+            source = str(h["init_checkpoint"])
+        else:
+            got = base.fetch_resume(str(h["resume_s3"]), logs_target)
+            source = str(h["resume_s3"])
+        if got is None and h.get("resume_optional") == "true":      # Spot: the first attempt has no checkpoint of its own yet
+            print(f"[fauna_job] no checkpoint at {source}: training from the start", flush=True)
+        elif got is None:
+            summary["error"] = f"nothing to resume from at {source}"
+            write_summary()
+            return 2
+        if got is not None:
+            resumed = {"checkpoint": got[0].name, "iteration": got[1], "from": source,
+                       "additional": h.get("resume_additional") == "true"}
+            summary["resumed_from"] = resumed
+            resume_config(cfg, got[0])
+            if got[1] is not None and not resumed["additional"]:
+                iterations = iterations_left(iterations, got[1])
+            base.phase(f"resuming from {got[0].parent.name}/{got[0].name}: {iterations} more iterations")
     cfg_path = work / "config.yaml"
     cfg_path.write_text(yaml.safe_dump(cfg, sort_keys=False))
     env_ov, agent_ov = split_overrides([o for o in str(h.get("overrides") or "").split() if o])
@@ -269,7 +309,7 @@ def main() -> int:
     pargs = plugin_args(h, work, agent_ov)
     if h.get("component_s3"):
         summary["plugin"] = {"source": h["component_s3"], "register": h.get("component_register"),
-                             "params": h.get("component_params")}
+                             "params": h.get("component_params"), "train": h.get("component_train")}
 
     # fauna-lab writes <log_path>/<group>/<timestamp>_<run>/ relative to its checkout
     link = FAUNA / cfg["experiment"]["log_path"]
@@ -278,6 +318,9 @@ def main() -> int:
     link.symlink_to(logs_target)
     stop = threading.Event()
     threading.Thread(target=base.prune_forever, args=(logs_target, keep, stop, None), daemon=True).start()
+    if publish_s3 and float(h.get("sync_every_s") or 0) > 0:
+        threading.Thread(target=base.sync_forever, args=(logs_target, publish_s3.rstrip("/").rsplit("/", 1)[0] + "/logs/",
+                                                         float(h["sync_every_s"]), stop), daemon=True).start()
 
     py = [str(base.LAB / "isaaclab.sh"), "-p"]
     imported = h.get("import_checkpoint")
@@ -318,7 +361,7 @@ def main() -> int:
     base.prune_once(logs_target, keep, None)
 
     ok = rc == 0
-    ck = base.newest_checkpoint(logs_target) if ok else None
+    ck = (fauna_plugin.chosen_checkpoint(logs_target) or base.newest_checkpoint(logs_target)) if ok else None
     if ok and ck is None:
         summary["exported"], ok = False, False
     stop.set()

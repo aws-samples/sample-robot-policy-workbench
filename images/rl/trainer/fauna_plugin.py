@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -91,20 +92,85 @@ class PluginAPI:
             fn(env_cfg)
 
 
-def load_plugin(folder: Path, register: str, params: dict[str, Any], api: PluginAPI) -> None:
-    """Import the plugin's module from ``folder`` (its pinned requirements first, when it has some) and call its register."""
+def entry_point(folder: Path, entry: str) -> Callable[..., Any]:
+    """The function ``entry`` (``package.module:function``) of the plugin's folder, with its pinned requirements installed first
+    when it has some."""
     folder = Path(folder)
     req = folder / "requirements.txt"
     if req.is_file() and req.read_text().strip():
         deps = folder.parent / "plugin_deps"
         subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "--target", str(deps), "-r", str(req)], check=True)
-        sys.path.insert(0, str(deps))
-    sys.path.insert(0, str(folder))
-    mod, _, fn = register.partition(":")
+        if str(deps) not in sys.path:
+            sys.path.insert(0, str(deps))
+    if str(folder) not in sys.path:
+        sys.path.insert(0, str(folder))
+    mod, _, fn = entry.partition(":")
     try:
-        getattr(importlib.import_module(mod), fn)(api, params)
+        return getattr(importlib.import_module(mod), fn)
+    except Exception as e:  # noqa: BLE001 - the plugin's error, reported with its traceback by the caller
+        raise PluginError(f"{entry} failed to load: {e!r}") from e
+
+
+def load_plugin(folder: Path, register: str, params: dict[str, Any], api: PluginAPI) -> None:
+    """Import the plugin's module from ``folder`` (its pinned requirements first, when it has some) and call its register."""
+    fn = entry_point(folder, register)
+    try:
+        fn(api, params)
     except PluginError:
         raise
     except Exception as e:  # noqa: BLE001 - the plugin's error, reported with its traceback by the caller
         raise PluginError(f"{register} failed: {e!r}") from e
     api._log(f"[plugin] {register} done: {json.dumps(api.registered)}")
+
+
+BEST_CHECKPOINT = "BEST_CHECKPOINT"
+
+
+class Pipeline:
+    """What a plugin's ``train(ctx, params)`` (level 5) gets as ``ctx``: fauna-lab's own launcher to run as it likes, and the place
+    to leave its result.
+
+    ``ctx.launcher(**changes)`` builds a launcher for the experiment config with ``changes`` applied (a mapping merged into
+    ``training``, e.g. ``{"seed": 7, "num_iterations": 100}``); ``launcher.launch_training_session()`` trains it, as many times as the
+    pipeline wants (stages, seeds). ``ctx.exp_cfg`` is the config, ``ctx.log_dir`` where checkpoints are written, ``ctx.api`` the
+    :class:`PluginAPI`. To choose the policy that is exported, write the path of a ``model_<n>.pt`` under ``ctx.log_dir`` with
+    :meth:`choose`; without it the newest checkpoint is exported.
+    """
+
+    def __init__(self, exp_cfg: dict, make_launcher: Callable[[dict], Any], log_dir: Path, api: PluginAPI | None) -> None:
+        self.exp_cfg, self._make, self.log_dir, self.api = exp_cfg, make_launcher, Path(log_dir), api
+        self.terminated: set[int] = set()
+
+    def launcher(self, **changes: Any) -> Any:
+        import copy
+        cfg = copy.deepcopy(self.exp_cfg)
+        cfg["training"].update(changes)
+        return self._make(cfg)
+
+    def done(self, launcher: Any) -> None:
+        """Terminate a launcher whose training is finished (Isaac Sim holds one environment at a time: do this before building the
+        next stage's launcher)."""
+        if id(launcher) not in self.terminated:
+            self.terminated.add(id(launcher))
+            launcher.terminate()
+
+    def newest_checkpoint(self) -> Path | None:
+        """The newest ``model_<n>.pt`` under ``log_dir``."""
+        pts = [p for p in self.log_dir.glob("**/model_*.pt") if re.fullmatch(r"model_\d+\.pt", p.name)]
+        return max(pts, key=lambda p: (p.stat().st_mtime, int(re.sub(r"\D", "", p.stem))), default=None)
+
+    def choose(self, checkpoint: str | Path) -> None:
+        p = Path(checkpoint).resolve()
+        if self.log_dir.resolve() not in p.parents or not re.fullmatch(r"model_\d+\.pt", p.name) or not p.is_file():
+            raise PluginError(f"choose({checkpoint}): a model_<n>.pt under {self.log_dir}")
+        (self.log_dir / BEST_CHECKPOINT).write_text(str(p.relative_to(self.log_dir)))
+        print(f"[plugin] chosen checkpoint: {p.name}", flush=True)
+
+
+def chosen_checkpoint(logs: Path) -> Path | None:
+    """The checkpoint a pipeline chose (``BEST_CHECKPOINT`` in ``logs``), or None."""
+    mark = Path(logs) / BEST_CHECKPOINT
+    if not mark.is_file():
+        return None
+    p = (Path(logs) / mark.read_text().strip()).resolve()
+    return p if p.is_file() and Path(logs).resolve() in p.parents else None

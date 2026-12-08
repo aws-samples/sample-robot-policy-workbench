@@ -29,6 +29,45 @@ The rules, the `rs` commands and the exit codes in `SKILL.md` apply here too.
   - `training.iterations`, `numEnvs`, `seed`: only up to the project's `limits` (in `experiment.yaml`): a block over them is
     refused before anything starts.
   - What is not offered is not offered on purpose: the evaluation, its commands, the terminations and the robot.
+- **A plugin (code of your own in the trainer).** When the settings above are not enough, a candidate can add Python to
+  fauna-lab's trainer: a new algorithm, a new value function or actor-critic, a patch of the environment config (reward,
+  observation, event and curriculum terms), a training hook. Put a folder in the project with a `component.yaml`
+  (`kind: recipe`, `engine: fauna_lab`, `register: <package>.plugin:register`, `params:`) and a package with
+  `register(api, params)`, and name it in the block:
+
+  ```yaml
+  training:
+    recipe: fauna_sprout_walk
+    component: components/sprout_ppo_kl        # a folder of the project
+    componentParams: {beta: 0.5}
+    agent: {algorithm.class_name: HIMPPOKL}    # the name the plugin registered
+  ```
+
+  `api` offers `register_ppo(name, cls)`, `register_actor_critic(name, cls)`, `set_training_hook(factory)`,
+  `set_symmetry_manager(cls)` and `patch_env_cfg(fn)`; the name is then given to the training through
+  `agent: {algorithm.class_name: ...}` or `agent: {actor_critic.class_name: ...}`. A plugin that registers a name that exists
+  already is refused. Two examples are in the repository's `examples/components/`: `sprout_value_huber` (a Huber value loss)
+  and `sprout_ppo_kl` (a KL penalty). The first plugin run of a project goes through the 200-iteration smoke stage before
+  the full training, so a plugin that does not load costs a few dollars, not an hour.
+  - What a plugin cannot change: the exported actor must pass the deploy-bundle checks (it reads only the observations the
+    robot computes), and the evaluation runs on the exported graph in another process. A plugin that changes the observation
+    the actor needs makes a bundle that fails the check: the training job fails with the reason, and the candidate is invalid.
+  - **A replacement rollout loop** (`api.set_rollout_engine(factory)`, level 4): an engine collects the rollout, computes returns and
+    updates, in place of the stock loop; `runner.alg` (the actor-critic and its optimizer) stays, so the exported actor is the same
+    structure. `examples/components/sprout_single_step_engine` is a toy that shows the interface.
+  - **A whole trainer** (a `train: pkg.mod:fn` entry in `component.yaml`, level 5): `train(ctx, params)` replaces the single training
+    session. `ctx.launcher(**changes)` builds fauna-lab's own launcher for the config with `changes` merged into `training`
+    (`num_iterations`, `seed`, `resume_train_params`...), `launcher.launch_training_session()` trains it, `ctx.done(launcher)` ends it
+    (one environment at a time), `ctx.newest_checkpoint()` finds the latest checkpoint, and `ctx.choose(path)` names the one to export
+    (otherwise the newest). Multi-stage training, seed populations with selection and distillation are written this way;
+    `examples/components/sprout_staged_seeds` is a two-stage example. Without `register`, the actor and critic classes are fauna-lab's.
+  - A plugin changes what is trained, so the same compute rule applies: `limits` (iterations, environments, wall-clock) are
+    those of the project, and the platform cuts the training at the wall-clock.
+- **Continuing a policy.** `training.initFrom: <model>` starts from the checkpoint (weights, optimizer and curriculum) of a model that
+  a Sprout training of the same recipe family produced, or of Fauna's example policy of that family, and trains `iterations` **more**.
+  `training.resumeFrom: <training id>` continues a finished training and `iterations` is then the **total**. Use one of them, not both.
+  A continued policy does not start from nothing, so the `limits` of the experiment (iterations and wall-clock) count only the new part:
+  say in the candidate's notes which model it continues, because the baseline did not have that head start.
 - **Cost and time (measured).** A training runs on one `ml.g7e.2xlarge` ($7.31 per hour) at about 5.1 s per iteration with
   4096 environments (about 710 iterations per hour), plus about 10 minutes of start-up, export and evaluation. The platform
   tells you the estimate when it accepts the job. A 200-iteration run reached a mean reward of 2.05 from -15.2: the

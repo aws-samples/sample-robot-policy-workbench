@@ -37,6 +37,7 @@ from fauna_lab.envs.launchers import TrainLauncher  # noqa: E402
 
 PLUGIN = fauna_common.load_plugin(args)
 _Launcher = fauna_common.launcher_class(TrainLauncher, json.loads(args.agent_overrides), PLUGIN)
+PIPELINE = fauna_common.load_pipeline(args)
 
 
 def main() -> None:
@@ -50,6 +51,24 @@ def main() -> None:
     env = json.loads(args.env_overrides)
     if env:
         print(f"[fauna_train] env overrides: {json.dumps(env, sort_keys=True)}", flush=True)
+    if PIPELINE is not None:
+        # level 5: the plugin's own pipeline around fauna-lab's launcher (stages, seeds, selection); it leaves checkpoints in the log
+        # directory and may name one with ctx.choose(); an environment is built per launcher, so each is terminated when done
+        import fauna_plugin
+
+        launched = []
+
+        def make(cfg):
+            launched.append(_Launcher(cfg, env_cfg_overrides=env or None))
+            return launched[-1]
+        log_dir = FAUNA / exp_cfg["experiment"]["log_path"]
+        ctx = fauna_plugin.Pipeline(exp_cfg, make, log_dir, PLUGIN)
+        try:
+            PIPELINE(ctx, json.loads(args.component_params))
+        finally:
+            for t in launched:
+                ctx.done(t)
+        return
     trainer = _Launcher(exp_cfg, env_cfg_overrides=env or None)
     trainer.launch_training_session()
     trainer.terminate()

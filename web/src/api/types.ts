@@ -541,6 +541,10 @@ export interface RlMedia {
   errors: string[];
   reference?: { kind: string; available: boolean; note?: string; unreliable?: boolean; checkpoint?: string } | null;
   evaluation?: { seed?: number; episodes?: number; success?: string | null; ours?: RlEval | null; reference?: RlEval | null;
+    /** the same episodes on another terrain (a Sprout job): `uneven` */
+    terrains?: Record<string, RlEval>;
+    /** a second physics engine's reading of an example policy (Newton): informational */
+    newton?: RlEval | null;
     robot?: { usd?: string; matches_package?: boolean; equivalent_asset?: string; library_asset?: string; missing_camera_parents?: string[]; camera_parents?: string[] } | null };
   urls?: { reel?: string | null; final?: string | null; reference?: string | null; train?: (string | null)[]; reel_clips?: (string | null)[] } | null;
 }

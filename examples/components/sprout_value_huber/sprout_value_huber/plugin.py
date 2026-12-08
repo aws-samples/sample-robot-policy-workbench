@@ -5,11 +5,14 @@ from __future__ import annotations
 def register(api, params):
     import torch
 
-    from fauna_lab.rl.him.him_ppo import HIMPPO
+    base_name = str(params.get("base", "HIMPPO"))
+    if base_name not in api.ppos:
+        raise ValueError(f"base {base_name!r}: not one of {sorted(api.ppos)}")
+    base = api.ppos[base_name]
 
     delta = float(params.get("delta", 1.0))
 
-    class HIMPPOHuber(HIMPPO):
+    class Plugin(base):
         """HIMPPO with the clipped value loss's squared error replaced by a Huber loss of threshold ``delta``."""
 
         def _get_value_loss(self, value_batch, target_values_batch, returns_batch):
@@ -20,4 +23,5 @@ def register(api, params):
                                  huber(clipped, returns_batch, reduction="none", delta=delta)).mean()
             return huber(value_batch, returns_batch, delta=delta)
 
-    api.register_ppo("HIMPPOHuber", HIMPPOHuber)
+    Plugin.__name__ = Plugin.__qualname__ = base_name + "Huber"
+    api.register_ppo(Plugin.__name__, Plugin)

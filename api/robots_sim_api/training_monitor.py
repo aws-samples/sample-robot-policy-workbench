@@ -163,7 +163,7 @@ def health(job: dict[str, Any] | None, logv: dict[str, Any], hw: dict[str, list]
         out.append({"level": level, "code": code, "message": message})
 
     pts = logv["series"]
-    bad = next((p for p in pts if not _finite(p.get("loss"))), None)
+    bad = next((p for p in pts if "loss" in p and not _finite(p["loss"])), None)       # an RL job logs no loss: its series has no key
     if bad:
         add("error", "loss_not_finite", f"the loss is {bad.get('loss')} at step {bad.get('step')}: training diverged")
     running = job and job["status"] == "InProgress" and job["secondaryStatus"] == "Training"

@@ -1,0 +1,15 @@
+# MODIFIABLE. What experiment.yaml's candidate is. Start: the baseline's own training block with another seed, so the first
+# experiment measures the noise of training plus evaluation (its difference to the baseline is not a gain).
+training:
+  recipe: fauna_sprout_compliant_walk
+  iterations: 700                  # at most the project's limit
+  numEnvs: 4096
+  seed: 43
+  acceptLicence: true
+  # overrides:                     # paths of the environment config; every reward term has a weight
+  # agent:                         # paths of the runner config
+  # A plugin (level 3): this recipe's algorithm is FIMPPO, so a plugin extends it with `base: FIMPPO`; a Lagrangian penalty on the
+  # bus current is one you write (the two examples are a Huber value loss and a KL penalty):
+  # component: components/sprout_ppo_kl
+  # componentParams: {beta: 0.5, base: FIMPPO}
+  # agent: {algorithm.class_name: FIMPPOKL}

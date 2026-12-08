@@ -1,0 +1,16 @@
+# A plugin of fauna-lab's trainer for the Sprout (kind recipe, engine fauna_lab) with a `train` entry (level 5): the plugin runs the
+# training itself. This one is a two-stage pipeline around fauna-lab's own launcher: `first` iterations with the recipe's seed, then the
+# remaining iterations resumed from that checkpoint under another seed (another draw of the environments and the pushes). It shows
+# what a pipeline gets (`ctx.launcher`, `ctx.done`, `ctx.newest_checkpoint`, `ctx.choose`); a teacher-student distillation or a
+# population of seeds is written the same way.
+# Use it from a project's candidate.yaml:
+#   training:
+#     recipe: fauna_sprout_walk
+#     component: components/sprout_staged_seeds
+#     componentParams: {first: 350}
+name: sprout_staged_seeds
+kind: recipe
+engine: fauna_lab
+train: sprout_staged_seeds.pipeline:train
+robots: [sprout]
+params: {first: 350}

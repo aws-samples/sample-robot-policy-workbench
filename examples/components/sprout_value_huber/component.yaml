@@ -1,5 +1,7 @@
 # A plugin of fauna-lab's trainer for the Sprout (kind recipe, engine fauna_lab): a PPO whose value loss is Huber instead of
 # squared error. It changes the value function's training, not the actor, so the exported bundle has the same graph.
+# `base` is the algorithm class it extends: HIMPPO (the walk recipe) or FIMPPO (the compliant walk recipe); the registered name is
+# the base's name plus the suffix.
 # Use it from a project's candidate.yaml:
 #   training:
 #     recipe: fauna_sprout_walk
@@ -11,4 +13,4 @@ kind: recipe
 engine: fauna_lab
 register: sprout_value_huber.plugin:register
 robots: [sprout]
-params: {delta: 1.0}
+params: {delta: 1.0, base: HIMPPO}

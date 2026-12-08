@@ -4,6 +4,7 @@ throw-away Cognito user, follow its stages, check the registered model, optional
 
     rl_training_test.py [--recipe isaaclab_cartpole] [--iterations 50] [--instance ml.g7e.2xlarge] [--keep]
     rl_training_test.py --recipe isaaclab_spot_flat --iterations 300 --model-name spot_test
+    rl_training_test.py --recipe fauna_sprout_walk_example --no-smoke --expect-score 0.8   # a Sprout policy, scored
 
 The default (Cartpole, 50 iterations) takes about 10 minutes on a g7e (capacity permitting) and registers a model
 with no robot. Exit 0 if the job succeeded and its model is in the catalog.
@@ -38,6 +39,7 @@ def main() -> int:
     ap.add_argument("--dataset", help="a fine-tuning recipe's dataset id (e.g. an RL expert's demonstrations)")
     ap.add_argument("--steps", type=int, help="a fine-tuning recipe's steps")
     ap.add_argument("--expect-media", action="store_true", help="fail without a reel and evaluation episodes (M1)")
+    ap.add_argument("--expect-score", type=float, help="fail unless the evaluation's tracking_score mean reaches this (Sprout recipes)")
     ap.add_argument("--timeout-min", type=int, default=180)
     ap.add_argument("--resume-from", help="continue this finished training job of the same recipe")
     ap.add_argument("--record-episodes", type=int, help="an expert recipe's number of demonstrations")
@@ -101,6 +103,12 @@ def main() -> int:
         if a.expect_media and not ((m.get("urls") or {}).get("reel") and (m.get("evaluation") or {}).get("ours")):
             print("FAIL: no reel or no evaluation")
             t["status"] = "failed (media)"
+        if a.expect_score is not None:
+            score = (((m.get("evaluation") or {}).get("ours") or {}).get("tracking_score") or {}).get("mean")
+            print("tracking_score:", score, "expected at least", a.expect_score)
+            if score is None or score < a.expect_score:
+                print("FAIL: tracking_score below the expected score")
+                t["status"] = "failed (score)"
         _, mon = call(api, tok, "GET", f"/v1/trainings/{tid}/monitor?stage=train")
         print("monitor: points", len(mon.get("series") or []), "health", [h["code"] for h in mon.get("health") or []],
               "phases", [p["label"] for p in mon.get("phases") or []])

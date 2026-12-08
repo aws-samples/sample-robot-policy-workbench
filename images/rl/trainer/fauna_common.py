@@ -17,6 +17,7 @@ def add_arguments(parser) -> None:
     parser.add_argument("--component-dir", default=None, help="a plugin's folder (fauna_plugin.py)")
     parser.add_argument("--component-register", default=None)
     parser.add_argument("--component-params", default="{}")
+    parser.add_argument("--component-train", default=None, help="a plugin's whole-trainer entry (level 5)")
 
 
 def load_plugin(args) -> Any:
@@ -46,3 +47,12 @@ def launcher_class(base: type, agent_overrides: dict[str, Any], plugin: Any) -> 
                 print(f"[fauna] runner overrides applied: {json.dumps(agent_overrides, sort_keys=True)}", flush=True)
 
     return _Launcher
+
+
+def load_pipeline(args) -> Any:
+    """The plugin's ``train`` entry (level 5) as a function, or None."""
+    if not (args.component_dir and getattr(args, "component_train", None)):
+        return None
+    import fauna_plugin
+
+    return fauna_plugin.entry_point(Path(args.component_dir), args.component_train)

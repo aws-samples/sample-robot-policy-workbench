@@ -50,9 +50,15 @@ export default function DemoResult({ t, simulate, onSimulate }: { t: Training; s
   const trainS = t.result?.trainSeconds ?? null;
   const reelRows = m.reel.map((r, i) => ({ ...r, url: urls.reel_clips?.[i] ?? null }));
   const robot = ev?.robot;
+  const walking = !!ev?.ours?.tracking_score;          // a Sprout walking policy: no reel, scored by tracking (design §5.15)
+  const terrains = Object.entries(ev?.terrains ?? {});
   return (
     <Container header={<Header variant="h2"
-      description={`What the policy learned in ${(t.iterations ?? 0).toLocaleString()} iterations on ${t.instanceType}, played from the same start state at each stage of training.`}
+      description={walking
+        ? (t.recipe?.endsWith("_example")
+          ? "Fauna's shipped policy, exported through its deploy bundle and scored on robots-sim's evaluation episodes (it was trained elsewhere, for 20,000 iterations)."
+          : `A walking policy trained for ${(t.result?.iterationsDone ?? t.iterations ?? 0).toLocaleString()}${t.result?.iterationsDone != null && t.iterations && Number(t.result.iterationsDone) < t.iterations ? ` of ${t.iterations.toLocaleString()}` : ""} iterations on ${t.instanceType}, exported through its deploy bundle and scored on the evaluation episodes.`)
+        : `What the policy learned in ${(t.iterations ?? 0).toLocaleString()} iterations on ${t.instanceType}, played from the same start state at each stage of training.`}
       actions={simulate ? <Button variant="primary" onClick={onSimulate}>Run it in the simulator</Button> : undefined}>
       Demo result</Header>}>
       <SpaceBetween size="l">
@@ -60,24 +66,28 @@ export default function DemoResult({ t, simulate, onSimulate }: { t: Training; s
           <Box>
             {urls.reel
               ? <video src={urls.reel} controls muted playsInline style={{ width: "100%", borderRadius: 8, background: "#000" }} />
-              : <Box color="text-status-inactive">No reel was produced{m.errors.length ? " (see the notes below)" : ""}.</Box>}
+              : <Box color="text-status-inactive">{walking ? "No video: a walking policy is shown by its scores here, and in the simulator once the robot's bundle adapter exists." : `No reel was produced${m.errors.length ? " (see the notes below)" : ""}.`}</Box>}
           </Box>
           <KeyValuePairs columns={1} items={[
             { label: "Ours (evaluation episodes)", value: <Box fontSize="heading-l">{evalText(ev?.ours, ev?.success)}</Box> },
-            { label: "Isaac Lab pretrained", value: m.reference?.available && !m.reference.unreliable
+            ...(walking && !m.reference?.available ? [] : [{ label: m.reference?.kind === "shipped" ? "Fauna's shipped policy" : "Isaac Lab pretrained", value: m.reference?.available && !m.reference.unreliable
               ? <Box fontSize="heading-m">{evalText(ev?.reference, ev?.success)}</Box>
-              : <Box color="text-status-inactive">{m.reference?.note ?? "not requested by the recipe"}</Box> },
-            { label: "Training time", value: minutes(trainS) },
+              : <Box color="text-status-inactive">{m.reference?.note ?? "not requested by the recipe"}</Box> }]),
+            ...terrains.map(([name, e]) => ({ label: `Ours on ${name} terrain`, value: <Box fontSize="heading-m">{evalText(e, null)}</Box> })),
+            ...(walking && ev?.newton ? [{ label: "Second physics engine (Newton)", value: <Box color="text-status-inactive">{evalText(ev.newton, null)}: an example for comparison, not a score</Box> }] : []),
+            ...(walking && trainS == null ? [] : [{ label: "Training time", value: minutes(trainS) }]),
             { label: "Cost of this job", value: <span title={t.cost?.basis}>{usd(t.cost)}</span> },
           ]} />
         </ColumnLayout>
         {ev && (
           <Box variant="small" color="text-body-secondary">
-            Mean return ± 95 % interval over {ev.episodes} episodes, one per environment, all policies from seed {ev.seed}.
+            {walking
+              ? `Tracking score ± 95 % interval over ${ev.ours?.episodes ?? ev.episodes} seeded 20 s episodes (commands change every 5 s, two pushes): the share of control steps within 0.25 m/s and 0.35 rad/s of the command, zero after a fall. Every policy meets the same episodes (seed ${ev.seed}).`
+              : `Mean return ± 95 % interval over ${ev.episodes} episodes, one per environment, all policies from seed ${ev.seed}.`}
             {ev.success ? ` ${SUCCESS_LABEL[ev.success] ?? ""}` : ""}
           </Box>
         )}
-        <Table variant="embedded" header={<Header variant="h3">Progression</Header>} items={reelRows} trackBy="iteration"
+        {!(walking && reelRows.length === 0) && <Table variant="embedded" header={<Header variant="h3">Progression</Header>} items={reelRows} trackBy="iteration"
           columnDefinitions={[
             { id: "it", header: "Iteration", cell: (r) => `${(r.iteration + 1).toLocaleString()} / ${(r.of ?? t.iterations ?? 0).toLocaleString()}` },
             { id: "ret", header: "Mean return", cell: (r) => r.eval?.mean_return != null ? `${r.eval.mean_return.toFixed(1)} ± ${(r.eval.ci95 ?? 0).toFixed(1)}` : "–" },
@@ -85,7 +95,7 @@ export default function DemoResult({ t, simulate, onSimulate }: { t: Training; s
             { id: "end", header: "Episodes ended by", cell: (r) => r.eval?.terminations
               ? Object.entries(r.eval.terminations).filter(([, n]) => n > 0).map(([k, n]) => `${k} ${n}`).join(", ") || "–" : "–" },
             { id: "clip", header: "Clip", cell: (r) => r.url ? <Link external href={r.url}>play</Link> : "–" },
-          ]} />
+          ]} />}
         <SpaceBetween direction="horizontal" size="m">
           {urls.final && <Link external href={urls.final}>Final policy clip</Link>}
           {urls.reference && <Link external href={urls.reference}>Isaac Lab pretrained clip</Link>}

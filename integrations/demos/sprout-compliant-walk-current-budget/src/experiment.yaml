@@ -1,0 +1,18 @@
+# READ-ONLY. One experiment: train the candidate's block (candidate.yaml) with fauna-lab on robots-sim and score the exported
+# policy on 64 seeded 20 s velocity-tracking episodes (commands that change every 5 s, two pushes), against the baseline model
+# scored by the same harness. The baseline model is trained once by the project owner under the same limits (README).
+name: sprout-compliant-walk-current-budget
+robot: sprout
+engine: fauna
+candidate: candidate.yaml          # the agent's file: a training block (or the name of a model already trained)
+baseline:
+  model: sprout_compliant_walk_ref   # fauna_sprout_compliant_walk, 700 iterations, 4096 environments, seed 42
+metric: tracking_score
+limits:                            # the training budget that makes the comparison fair: about one hour on one GPU
+  iterations: 700
+  numEnvs: 4096
+  train_wall_min: 75               # the platform cuts a training here and exports its newest checkpoint
+constraints:                       # a candidate over these is invalid, with the reason
+  peak_current_a: {max: 12}        # Fauna's compliant example peaks at 9.7 A (measured); the owner sets this from the baseline's own peak
+budget:
+  usd: 175                         # this process refuses new experiments beyond it (the project budget caps all spend)

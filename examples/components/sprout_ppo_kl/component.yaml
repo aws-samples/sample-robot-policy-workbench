@@ -1,0 +1,17 @@
+# A plugin of fauna-lab's trainer for the Sprout (kind recipe, engine fauna_lab): a PPO with a KL penalty. The policy's
+# divergence from the policy that collected the batch is added to the loss with weight `beta`, besides the clipped ratio and the
+# adaptive learning rate. It changes the update, not the actor, so the exported bundle has the same graph.
+# `base` is the algorithm class it extends: HIMPPO (the walk recipe) or FIMPPO (the compliant walk recipe); the registered name is
+# the base's name plus the suffix.
+# Use it from a project's candidate.yaml:
+#   training:
+#     recipe: fauna_sprout_walk
+#     component: components/sprout_ppo_kl
+#     componentParams: {beta: 0.5}
+#     agent: {algorithm.class_name: HIMPPOKL}
+name: sprout_ppo_kl
+kind: recipe
+engine: fauna_lab
+register: sprout_ppo_kl.plugin:register
+robots: [sprout]
+params: {beta: 0.5, base: HIMPPO}

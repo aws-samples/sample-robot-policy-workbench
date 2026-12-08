@@ -178,6 +178,13 @@ def test_health_findings():
     pts = [{"step": s, "data": 0.1} for s in range(200, 2001, 200)] + [{"step": 2200, "loss": "nan"}]
     v = tm.monitor(TRAINING, "train", MonitorBackend(events(pts)), [], now=now)
     assert {"loss_not_finite", "data_bound"} <= codes(v)
+    # an RL job (the Sprout's trainer included) logs rewards, not a loss: no loss key is not a diverged loss
+    import json
+    events_rl = [(1000 * i, "[metrics] " + json.dumps({"step": i + 1, "total": 5, "reward": float(i), "rate": 0.9})) for i in range(5)]
+    rl = tm.log_view(events_rl)
+    assert "loss" not in rl["series"][0] and "loss_not_finite" not in {h["code"] for h in tm.health(None, rl, {}, [], None, None, 0)}
+    events_rl[2] = (2000, "[metrics] " + json.dumps({"step": 3, "total": 5, "reward": 2.0, "rate": 0.9, "loss": "nan"}))
+    assert "loss_not_finite" in {h["code"] for h in tm.health(None, tm.log_view(events_rl), {}, [], None, None, 0)}
     # stalled: nothing logged for 15 min while SageMaker says Training; slower than the smoke test
     pts = [{"step": s, "rate": 4.0} for s in range(200, 1401, 200)]
     b = MonitorBackend(events(pts))

@@ -14,8 +14,10 @@ every call counts against the project's budget.
 | [`so101-pickorange-isaac-sim`](./so101-pickorange-isaac-sim/) | Isaac Sim | Improve the published SmolVLA PickOrange checkpoint where it was trained. Slow (evaluations take 1-2 h) and no scripted expert. |
 | [`so101-pickorange-mujoco`](./so101-pickorange-mujoco/) | MuJoCo | Make that checkpoint work in a second simulator. Fast (evaluations take minutes), with a scripted expert, DART and DAgger. Baseline: 0/20 in MuJoCo. |
 | [`sprout-walk-tune`](./sprout-walk-tune/) | Isaac Lab (training), fauna-lab's evaluation | Raise a Sprout humanoid's velocity-tracking score from a fixed training budget (700 iterations): reward weights, curricula and optimizer settings. |
+| [`sprout-walk-open`](./sprout-walk-open/) | Isaac Lab (training), fauna-lab's evaluation | The same question with every lever open: plugins that change the algorithm, the value function and the rewards, not only their settings. |
+| [`sprout-compliant-walk-current-budget`](./sprout-compliant-walk-current-budget/) | Isaac Lab (training), fauna-lab's evaluation | Raise the compliant policy's tracking score while its peak bus current stays within a budget. |
 
-The three use one skill, `../autoresearch/skill/SKILL.md`, which reads the engine from the project's `experiment.yaml`
+The five use one skill, `../autoresearch/skill/SKILL.md`, which reads the engine from the project's `experiment.yaml`
 (`engine: isaac`, `engine: mujoco` or `engine: fauna`).
 
 ## Provenance and licensing

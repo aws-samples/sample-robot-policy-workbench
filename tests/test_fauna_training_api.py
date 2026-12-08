@@ -46,7 +46,9 @@ def test_the_recipes_are_listed_with_their_overrides(renv):
 def test_request_validation(renv):
     app, _, _ = renv
     assert call(app, "POST", "/v1/trainings", {**REQ, "acceptLicence": False})[0] == 400
-    assert call(app, "POST", "/v1/trainings", {**REQ, "spot": True})[0] == 400
+    assert call(app, "POST", "/v1/trainings", {**REQ, "spot": "yes"})[0] == 400
+    assert call(app, "POST", "/v1/trainings", {**EXAMPLE, "spot": True})[0] == 400          # an example trains nothing
+    assert call(app, "POST", "/v1/trainings", {**REQ, "resumeFrom": "20200101-000000-aaaaaa"})[0] == 400      # no such job
     assert call(app, "POST", "/v1/trainings", {**REQ, "hyperparameters": {"env.rewards.nope.weight": 1.0}})[0] == 400
     code, body = call(app, "POST", "/v1/trainings", {**REQ, "hyperparameters": {"agent.algorithm.optimizer": "sgd"}})
     assert code == 400 and "optimizer" in str(body)
@@ -137,9 +139,11 @@ def test_a_plugin_reaches_the_job_and_a_bad_one_is_refused(renv):
     assert call(app, "POST", "/v1/trainings", body)[0] == 400                      # the bundle was never pushed
     sm.objects[f"sources/{BUNDLE}/_manifest.json"] = {**MANIFEST, "kind": "policy", "entrypoint": "a.b:c", "engine": None}
     assert call(app, "POST", "/v1/trainings", body)[0] == 400                      # not a recipe
-    sm.objects[f"sources/{BUNDLE}/_manifest.json"] = {**MANIFEST, "train": "x.y:train"}
-    code, err = call(app, "POST", "/v1/trainings", body)
-    assert code == 400 and "'train' entry" in str(err)
+    sm.objects[f"sources/{BUNDLE}/_manifest.json"] = {**MANIFEST, "train": "x.y:train"}          # a whole trainer (level 5)
+    code, t5 = call(app, "POST", "/v1/trainings", {**body, "modelName": "sprout_l5", "hyperparameters": {}})
+    assert code == 202, t5
+    hp5 = sm.jobs[job_name(t5["trainingId"], "smoke")]["spec"]["HyperParameters"]
+    assert hp5["component_train"] == "x.y:train" and hp5["component_register"] == "sprout_value_huber.plugin:register"
     sm.objects[f"sources/{BUNDLE}/_manifest.json"] = MANIFEST
     assert call(app, "POST", "/v1/trainings", {**body, "component": {"bundle": BUNDLE, "params": {"nope": 1}}})[0] == 400
     code, t = call(app, "POST", "/v1/trainings", body)
@@ -154,3 +158,120 @@ def test_the_examples_take_no_plugin(renv):
     sm.objects[f"sources/{BUNDLE}/_manifest.json"] = MANIFEST
     code, _ = call(app, "POST", "/v1/trainings", {**EXAMPLE, "modelName": "x_example", "component": {"bundle": BUNDLE}})
     assert code == 400
+
+
+def _finished(renv, **req):
+    app, store, sm = renv
+    code, t = call(app, "POST", "/v1/trainings", {**REQ, **req})
+    assert code == 202, t
+    tid = t["trainingId"]
+    _publish(sm, tid, "smoke", {**GOOD, "bundle_check": {"ok": True}})
+    trainings.on_job_event(store, sm, sm.finish(job_name(tid, "smoke")))
+    done = (req.get("iterations") or 300)
+    _publish(sm, tid, "train", {**GOOD, "train": {**GOOD["train"], "last_iteration": [done, done], "last_reward": 1.0}})
+    trainings.on_job_event(store, sm, sm.finish(job_name(tid, "train")))
+    return tid
+
+
+def test_a_training_resumes_from_a_finished_one_of_the_same_recipe(renv):
+    app, store, sm = renv
+    first = _finished(renv)
+    assert call(app, "POST", "/v1/trainings", {**REQ, "modelName": "sprout_v2", "resumeFrom": first})[0] == 400   # 300 is all of it
+    code, t = call(app, "POST", "/v1/trainings", {**REQ, "modelName": "sprout_v2", "iterations": 500, "resumeFrom": first})
+    assert code == 202, t
+    tid = t["trainingId"]
+    assert "resume_s3" not in sm.jobs[job_name(tid, "smoke")]["spec"]["HyperParameters"]       # the smoke stage starts fresh
+    _publish(sm, tid, "smoke", {**GOOD, "bundle_check": {"ok": True}})
+    trainings.on_job_event(store, sm, sm.finish(job_name(tid, "smoke")))
+    hp = sm.jobs[job_name(tid, "train")]["spec"]["HyperParameters"]
+    assert hp["resume_s3"].endswith(f"{checkpoint_prefix(first, 'train')}fauna_sprout_walk/logs/") and hp["max_iterations"] == "500"
+
+
+def test_the_job_turns_resume_on_and_counts_what_is_left():
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "images" / "rl" / "trainer"))
+    import fauna_job
+    cfg = fauna_job.resume_config({"training": {"resume_train_params": {"resume_training": False, "checkpoint": "model_*"}}},
+                                  Path("/w/logs/run/model_100.pt"))
+    assert cfg["training"]["resume_train_params"] == {"resume_training": True, "checkpoint": "model_*",
+                                                      "resume_path": "/w/logs/run/model_100.pt", "resume_curriculum": True}
+    assert fauna_job.iterations_left(500, 100) == 399 and fauna_job.iterations_left(100, 100) == 1
+
+
+def test_a_trained_policy_is_shown_beside_the_shipped_one_when_the_harness_matches():
+    harness = {"steps": 1000, "terrain": "flat", "seed": 4242}
+    ours = {"episodes": 64, "tracking_score": {"mean": 0.3, "ci95": 0.04}, "fall_rate": 0.0, "per_episode": [{"x": 1}]}
+    shipped = {"recipe": "fauna_sprout_walk_example", "status": "succeeded", "finishedAt": "2026-12-08T10:00:00Z",
+               "modelName": "sprout_walk_example",
+               "media": {"evaluation": {"seed": 4242, "harness": harness,
+                                         "ours": {"episodes": 64, "tracking_score": {"mean": 0.878, "ci95": 0.02}, "fall_rate": 0.0,
+                                                  "per_episode": [{"x": 2}]}}}}
+    store = type("S", (), {"list_items": staticmethod(lambda kind: [shipped])})()
+    media = {"evaluation": {"seed": 4242, "harness": harness, "ours": ours}}
+    t = {"recipe": "fauna_sprout_walk"}
+    out = trainings._shipped_reference(store, t, media)
+    assert out["evaluation"]["reference"] == {"episodes": 64, "tracking_score": {"mean": 0.878, "ci95": 0.02}, "fall_rate": 0.0}
+    assert out["reference"]["kind"] == "shipped" and "20000 iterations" in out["reference"]["note"]
+    other = {"evaluation": {"seed": 1, "harness": harness, "ours": ours}}                       # another seed: not comparable
+    assert trainings._shipped_reference(store, t, other) is other
+    assert trainings._shipped_reference(store, {"recipe": "fauna_sprout_walk_example"}, media) is media     # no reference to itself
+
+
+def test_init_from_continues_a_model_with_more_iterations(renv):
+    app, store, sm = renv
+    first = _finished(renv)
+    _, d = call(app, "GET", f"/v1/trainings/{first}")
+    assert d["status"] == "succeeded"
+    code, t = call(app, "POST", "/v1/trainings", {**REQ, "modelName": "sprout_more", "iterations": 100, "initFrom": "sprout_v1"})
+    assert code == 202, t
+    tid = t["trainingId"]
+    assert "resume_s3" not in sm.jobs[job_name(tid, "smoke")]["spec"]["HyperParameters"]
+    _publish(sm, tid, "smoke", {**GOOD, "bundle_check": {"ok": True}})
+    trainings.on_job_event(store, sm, sm.finish(job_name(tid, "smoke")))
+    hp = sm.jobs[job_name(tid, "train")]["spec"]["HyperParameters"]
+    assert hp["resume_s3"].endswith(f"{checkpoint_prefix(first, 'train')}fauna_sprout_walk/logs/")
+    assert hp["resume_additional"] == "true" and hp["max_iterations"] == "100"          # 100 more, not 100 in total
+    both = call(app, "POST", "/v1/trainings", {**REQ, "modelName": "sprout_x", "iterations": 500, "initFrom": "sprout_v1", "resumeFrom": first})
+    assert both[0] == 400 and "choose one" in str(both[1])
+    assert call(app, "POST", "/v1/trainings", {**REQ, "modelName": "sprout_y", "initFrom": "no_such_model"})[0] in (400, 404)
+    assert call(app, "POST", "/v1/trainings", {**REQ, "modelName": "sprout_z", "recipe": "fauna_sprout_compliant_walk",
+                                               "initFrom": "sprout_v1"})[0] == 400       # another fauna-lab config
+
+
+def test_the_job_starts_from_a_shipped_checkpoint_when_the_model_is_an_example(renv):
+    app, store, sm = renv
+    code, ex = call(app, "POST", "/v1/trainings", EXAMPLE)
+    assert code == 202, ex
+    eid = ex["trainingId"]
+    prefix = f"{checkpoint_prefix(eid, 'train')}fauna_sprout_walk_example/published/"
+    sm.objects[prefix + "SUMMARY.json"] = {"imported": "assets/checkpoints/walk/model.pt", "train_rc": 0, "exported": True,
+                                           "bundle_check": {"ok": True}, "ok": True}
+    for f in FAUNA_BUNDLE_FILES:
+        sm.objects.setdefault(prefix + f, {"files": {"policy.onnx": "ab"}} if f == "BUNDLE.json" else "x")
+    trainings.on_job_event(store, sm, sm.finish(job_name(eid, "train")))
+    code, t = call(app, "POST", "/v1/trainings", {**REQ, "modelName": "sprout_from_shipped", "iterations": 50,
+                                                  "initFrom": EXAMPLE["modelName"]})
+    assert code == 202, t
+    tid = t["trainingId"]
+    _publish(sm, tid, "smoke", {**GOOD, "bundle_check": {"ok": True}})
+    trainings.on_job_event(store, sm, sm.finish(job_name(tid, "smoke")))
+    hp = sm.jobs[job_name(tid, "train")]["spec"]["HyperParameters"]
+    assert hp["init_checkpoint"] == "assets/checkpoints/walk/model.pt" and "resume_s3" not in hp and hp["resume_additional"] == "true"
+    assert call(app, "POST", "/v1/trainings", {"recipe": "fauna_sprout_walk_example", "modelName": "sprout_ex2", "acceptLicence": True,
+                                               "initFrom": EXAMPLE["modelName"]})[0] == 400      # an example trains nothing
+
+
+def test_a_spot_training_syncs_its_checkpoints_and_resumes_from_its_own(renv):
+    app, store, sm = renv
+    code, t = call(app, "POST", "/v1/trainings", {**REQ, "modelName": "sprout_spot", "spot": True})
+    assert code == 202, t
+    tid = t["trainingId"]
+    assert "resume_s3" not in sm.jobs[job_name(tid, "smoke")]["spec"]["HyperParameters"]       # the 30-iteration smoke is on-demand work
+    _publish(sm, tid, "smoke", {**GOOD, "bundle_check": {"ok": True}})
+    trainings.on_job_event(store, sm, sm.finish(job_name(tid, "smoke")))
+    spec = sm.jobs[job_name(tid, "train")]["spec"]
+    hp = spec["HyperParameters"]
+    assert spec["EnableManagedSpotTraining"] and hp["sync_every_s"] == "300" and hp["resume_optional"] == "true"
+    assert hp["resume_s3"].endswith(f"{checkpoint_prefix(tid, 'train')}fauna_sprout_walk/logs/")
+    first = _finished(renv, modelName="sprout_first")
+    both = call(app, "POST", "/v1/trainings", {**REQ, "modelName": "sprout_sp2", "iterations": 500, "spot": True, "resumeFrom": first})
+    assert both[0] == 400

@@ -53,6 +53,19 @@ Fauna's two shipped policies are optional references: `rs train fauna_sprout_wal
 --set acceptLicence=true --wait` (and `fauna_sprout_compliant_walk_example`). Each exports the checkpoint that ships with fauna-lab
 and scores it (a few minutes, about $1).
 
+## Measured at the start (the owner's reference run and the first experiment)
+
+| | `tracking_score` (95% interval) | Falls | Peak current | Cost | Time |
+|---|---|---|---|---|---|
+| Baseline `sprout_walk_ref` (700 iterations, seed 42) | 0.295 (±0.044) | 0 | 19.7 A | $9.24 | 62 min of training |
+| The baseline's own block with seed 43 (the first experiment) | 0.299 (±0.044) | 0 | 19.7 A | $9.34 | 79 min for the experiment |
+
+The second row differs from the first only in the seed: +0.005, and the paired sign test over the 61 episodes that did not tie gives
+p = 0.44. A difference of this size is noise. The two intervals are each about ±0.044, so a gain much smaller than 0.05 on one
+experiment is not distinguishable from another seed; one repeat measures the difference of two draws, not the spread of many, so
+treat 0.05 as a rough floor until more seeds are run. Fauna's 20000-iteration policies score 0.878 and 0.829 on the same episodes
+(flat ground), with a very different budget.
+
 ## Starting ideas
 
 1. Measure the noise: the first experiment is the baseline's configuration with another seed.

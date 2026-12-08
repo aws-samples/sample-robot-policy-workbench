@@ -661,7 +661,12 @@ Isaac Sim's. The Sprout (design §5.15) is the example; the pieces:
    against a baseline model's, under `limits` (iterations, environments, wall-clock minutes) and `constraints` on the evaluation.
 6. **Plugins** (`kind: recipe`, `engine: fauna_lab` components) let a candidate add an algorithm, a critic, or changes to the
    environment to the vendor's trainer without a fork (`fauna_plugin.py`); the bundle checks and the separate evaluation process
-   keep the result honest.
+   keep the result honest. A plugin has `register: pkg.mod:fn` (algorithms, critics, hooks, environment patches, a replacement
+   rollout engine), or `train: pkg.mod:fn` (a pipeline around the vendor's launcher: stages, seed populations, distillation), or
+   both. The algorithm examples in `examples/components/` take a `base` parameter (the vendor has an HIM and a FIM PPO).
+7. **Continuing and interrupting.** A training takes `resumeFrom` (a finished job: `iterations` is the total), `initFrom` (a catalogue
+   model, or the vendor's example policy: `iterations` is the extra count), `trainWallMin` (cut at a wall-clock limit and export the
+   newest checkpoint) and `spot` (checkpoints go to S3 every five minutes and a restarted job resumes from its own).
 
 What is not there yet: a simulator adapter that runs the bundle at 50 Hz with the actuator model the vendor trains with, so runs
 and suites on the robot are not available.
