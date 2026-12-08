@@ -676,7 +676,7 @@ checks the bridge configuration on a laptop without ROS (`pip install cyclonedds
 Offline tests (no AWS, no GPU):
 
 ```bash
-python3 -m venv .venv && . .venv/bin/activate && pip install pytest pyyaml numpy usd-core==25.11 pillow==13.0.0
+python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements-dev.txt
 python -m pytest -q
 (cd web && npm run typecheck)
 ```
