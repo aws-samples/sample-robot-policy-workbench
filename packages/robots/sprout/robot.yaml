@@ -1,0 +1,75 @@
+# Robot package: sprout (legged). Fauna Robotics' Sprout humanoid, driven through /cmd_vel by a Fauna deploy bundle (the
+# policy of fauna-lab: policy.onnx + settings.json + metadata.json) that the simulated firmware runs at 50 Hz, as the
+# robot's custom-motor-control service does. The control stack only ever sends /cmd_vel; the locomotion policy is the robot's.
+# Capability profiles: core + base:legged + sensors (IMU, head camera).
+# Measured or taken from fauna-lab: the 50 Hz step, the physics step of 0.005 s, the spawn height 0.7 m, the command ranges
+# of the walk bundle (settings.json vx/vy +-0.5 m/s, wz +-1 rad/s). Estimated, to be measured: the footprint and fall height.
+name: sprout
+display_name: "Humanoid: Fauna Robotics Sprout (fauna-lab walking policies)"
+description: >-
+  Fauna Robotics' Sprout humanoid driven through /cmd_vel by a fauna-lab deploy bundle trained with HIM PPO or FIM PPO.
+  Catalogue entry with its models and training recipes; simulated runs follow with the simulator's bundle adapter.
+  The simulated firmware computes the robot's observations (joint positions and velocities, IMU, command) and applies
+  the bundle's motor targets, stiffness and damping every 20 ms. Publishes leg odometry with drift, the IMU and a head camera.
+asset_note: >-
+  Robot model (USD, URDF, MJCF, meshes) and example policies: fauna-lab, Fauna Robotics, CC BY 4.0
+  (https://github.com/Fauna-Robotics/fauna-lab); pinned by commit and SHA-256 in assets.yaml, fetched at publish.
+namespace: sprout
+profiles: [core, base_legged, sensors]
+
+sim:
+  usd: fetched/sprout/robot.usd
+  policy:
+    runner: fauna_bundle                   # the simulator's FaunaBundleAdapter (fauna_runtime.py), not Isaac Sim's policy runner
+    engine: physx
+    fauna: {robot_generation: sprout, control_hz: 50}
+    adapter_available: false               # flip when the simulator's FaunaBundleAdapter is deployed; until then the API
+                                           # refuses runs on this robot (it is listed with its models and recipes)
+    models: {policy_types: [fauna_bundle]}
+  base_link_prim: torso_link
+  spawn_z: 0.7
+  physics_dt: 0.005                        # fauna-lab BASE_SIM_DT; the policy steps every 4th physics step (decimation 4)
+  render_dt: 0.02
+
+base:
+  type: legged
+  max_linear: 0.5
+  max_lateral: 0.5
+  max_angular: 1.0
+  cmd_timeout_s: 0.5
+  stand_settle_s: 2.0
+
+sensors:
+  imu:
+    frame: imu_link
+    rate_hz: 50
+    mount: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+  cameras:
+    - name: head
+      frame: zed_camera_link
+      rate_hz: 5
+      width: 320
+      height: 240
+      hfov_deg: 90
+      jpeg_quality: 80
+      mount: [0.07, 0.0, 0.386, 0.0, 0.0, 0.0]        # the URDF's zed_camera_link in torso_link (translation; unrotated)
+
+odometry:
+  rate_hz: 50
+  linear_noise: 0.04
+  angular_noise: 0.04
+
+footprint:
+  polygon: [[0.25, 0.25], [0.25, -0.25], [-0.25, -0.25], [-0.25, 0.25]]
+  radius: 0.36                             # estimate: circumscribed; measure on the model
+
+safety:
+  max_tilt_rad: 1.0
+  fall_height: 0.30                        # estimate: the pelvis stands at about 0.7 m; below 0.3 m the robot is down
+
+dataset:
+  robot_type: sprout
+  fps: 5
+  state: {source: odometry, topic: /odom}
+  action: {source: twist, topic: /cmd_vel}
+  cameras: [head]

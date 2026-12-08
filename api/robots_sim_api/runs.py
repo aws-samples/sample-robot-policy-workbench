@@ -853,7 +853,8 @@ def resolve_component(artifacts: "ArtifactStore", spec: Any, robot: str) -> dict
     if not isinstance(given, dict) or set(given) - set(doc.get("params") or {}):
         raise ApiError(400, f"component params must be among {sorted(doc.get('params') or {})}")
     git = spec.get("git") if isinstance(spec.get("git"), dict) else {}
-    return {"bundle": spec["bundle"], "name": doc["name"], "entry": doc["entrypoint"], "kind": doc.get("kind", "policy"),
+    return {"bundle": spec["bundle"], "name": doc["name"], "entry": doc.get("entrypoint"), "kind": doc.get("kind", "policy"),
+            **({k: doc[k] for k in ("engine", "register", "train") if doc.get(k)}),
             "runtime": cmp.runtime_of(doc), "params": {**(doc.get("params") or {}), **given},
             **({"privileged": True} if doc.get("privileged") else {}),
             **({"policy": doc["policy"]} if doc.get("policy") else {}),
@@ -911,6 +912,11 @@ def _validate(payload: dict[str, Any], artifacts: "ArtifactStore | None" = None)
         if not isinstance(payload.get(k), str) or not payload[k]:
             raise ApiError(400, f"'{k}' is required")
     robot = catalog.get("robots", payload["robot"])
+    pol = ((robot.get("doc") or {}).get("sim") or {}).get("policy") or {}
+    if pol.get("runner") == "fauna_bundle" and not pol.get("adapter_available"):
+        # the robot is in the catalogue (with its models and recipes) before the simulator can run its policy bundles
+        raise ApiError(400, f"robot {payload['robot']!r} is in the catalogue, but the simulator does not run its policy "
+                            "bundles yet: runs on it are not available. Its models and training recipes are.")
     scene = catalog.get("scenes", payload["scene"])
     task = catalog.get("tasks", payload["task"])
     catalog.get("controllers", payload["controller"])

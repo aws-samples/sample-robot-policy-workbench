@@ -16,7 +16,8 @@ In the code the workbench keeps its short name **robots-sim**: the `rs` command,
 `robots-sim/*` images, the packages and the AI Researcher extension all use it.
 
 - **Robots.** A **rover** (NVIDIA Nova Carter, differential drive); legged robots run by RL locomotion policies:
-  **Spot**, **Unitree Go2** and the **Unitree H1** humanoid; an **SO-101 arm** with wrist and front cameras.
+  **Spot**, **Unitree Go2** and the **Unitree H1** humanoid; Fauna Robotics' **Sprout** humanoid (catalogue, models and training; simulated runs follow with the
+  simulator's adapter for its policy bundles); an **SO-101 arm** with wrist and front cameras.
 - **Control stacks.** A deterministic **Nav2 waypoint follower** and an **LLM agent** (Strands Agents on Amazon
   Bedrock) for every mobile robot; for the arm, **LeRobot policies** (SmolVLA, ACT, Diffusion Policy), models behind a
   **policy server** (SimVLA, or any server image of yours), and replays of recorded demonstrations. Every arm policy
@@ -34,7 +35,8 @@ In the code the workbench keeps its short name **robots-sim**: the `rs` command,
   keeps a rollout video, the trace and the verdict, and can end early when nothing moves; a manipulation run reports
   the items placed per episode next to the success rate.
 - **Training.** On SageMaker: fine-tune SmolVLA and other LeRobot policies on datasets exported from runs or imported
-  from Hugging Face; train SimVLA; **reinforcement learning in Isaac Lab** (demo tasks against NVIDIA's pretrained
+  from Hugging Face; train SimVLA; **reinforcement learning in Isaac Lab** (Sprout walking policies with **fauna-lab**'s HIM and FIM PPO, exported as Fauna deploy
+  bundles and scored on seeded velocity-tracking episodes; demo tasks against NVIDIA's pretrained
   policies, locomotion policies the legged robots then run, experts that record demonstrations); a **trainer from a
   folder** of your repository. Trained models register themselves and run in the simulator on the same episodes as the
   published ones.
@@ -48,7 +50,8 @@ In the code the workbench keeps its short name **robots-sim**: the `rs` command,
   a **domain extension** (`integrations/autoresearch/`): each research project gets its own workbench user, the `rs`
   client and a skill, and every call it makes counts against the project's budget. Its demos
   ([`integrations/demos`](integrations/demos/)) work on the same PickOrange task: one asks the agent to improve a VLA in
-  Isaac Sim, the other to make a VLA trained in Isaac Sim work in MuJoCo.
+  Isaac Sim, one to make a VLA trained in Isaac Sim work in MuJoCo, one to raise a Sprout humanoid's walking score from a fixed
+  training budget.
 
 Architecture and design decisions: [docs/design.md](docs/design.md).
 

@@ -80,20 +80,32 @@ ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 LEARN = re.compile(r"Learning iteration\s+(\d+)/(\d+)")
 REWARD = re.compile(r"Mean reward:\s*(-?[\d.]+)")
 ITER_T = re.compile(r"Iteration time:\s*([\d.]+)s")
-STEPS = re.compile(r"Steps per second:\s*([\d.]+)")
+STEPS = re.compile(r"(?:Steps per second|Computation):\s*([\d.]+)")
+
+
+def unquote(v):
+    """A hyperparameter value without the quotes SageMaker may wrap it in: one pair at both ends, nothing else (an override
+    such as ``agent.algorithm.class_name="X"`` ends with a quote that belongs to it)."""
+    if isinstance(v, str) and len(v) >= 2 and v[0] == '"' and v[-1] == '"':
+        try:
+            out = json.loads(v)
+            return out if isinstance(out, str) else v[1:-1]
+        except ValueError:
+            return v[1:-1]
+    return v
 
 
 def hp() -> dict:
     p = Path("/opt/ml/input/config/hyperparameters.json")
     raw = json.loads(p.read_text()) if p.exists() else {}
-    return {k: (v.strip('"') if isinstance(v, str) else v) for k, v in raw.items()}
+    return {k: unquote(v) for k, v in raw.items()}
 
 
 def phase(text: str) -> None:
     print(f"=== {text}", flush=True)
 
 
-def run(cmd: list[str], log: Path, *, stop_when=None, timeout: int | None = None, tap=None) -> int:
+def run(cmd: list[str], log: Path, *, stop_when=None, timeout: int | None = None, tap=None, cwd: Path | None = None) -> int:
     """Run cmd in the Isaac Lab directory, tee its output to ``log`` and the console (``tap``: a RslRlParser whose
     points are printed as [metrics] lines). With ``stop_when`` (an object with ``exists()``) the process is stopped once
     it is true: play never ends by itself."""
@@ -101,7 +113,7 @@ def run(cmd: list[str], log: Path, *, stop_when=None, timeout: int | None = None
 
     t0 = time.time()
     with log.open("w") as f:
-        p = subprocess.Popen(cmd, cwd=LAB, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1,
+        p = subprocess.Popen(cmd, cwd=cwd or LAB, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1,
                              start_new_session=True)
         assert p.stdout is not None
 
@@ -839,4 +851,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    if hp().get("trainer") == "fauna_lab":              # Fauna Robotics' Sprout recipes: fauna-lab's own trainer
+        from fauna_job import main as fauna_main
+        raise SystemExit(fauna_main())
     raise SystemExit(main())

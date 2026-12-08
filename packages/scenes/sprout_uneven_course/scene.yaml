@@ -1,0 +1,203 @@
+{
+ "name": "sprout_uneven_course",
+ "display_name": "Uneven course for the Sprout (workbench scene)",
+ "description": "Workbench scene, not a fauna-lab asset: a 20 x 5 m corridor over random rough ground (1-6 cm) and a field of 45 cm blocks (2.5-10 cm), the ground types and heights of fauna-lab's uneven training terrain laid out by us. Generated geometry.",
+ "stage": "scene.usda",
+ "map": "map.yaml",
+ "map_frame_equals_world": true,
+ "spawns": {
+  "start": {
+   "x": -9.0,
+   "y": 0.0,
+   "yaw": 0.0
+  }
+ },
+ "locations": {
+  "start": {
+   "x": -9.0,
+   "y": 0.0,
+   "yaw": 0.0
+  },
+  "before_rough": {
+   "x": -5.8,
+   "y": 0.0,
+   "yaw": 0.0
+  },
+  "after_rough": {
+   "x": -0.2,
+   "y": 0.0,
+   "yaw": 0.0
+  },
+  "before_blocks": {
+   "x": 1.2,
+   "y": 0.0,
+   "yaw": 0.0
+  },
+  "far_end": {
+   "x": 8.8,
+   "y": 0.0,
+   "yaw": 0.0
+  },
+  "back_start": {
+   "x": -9.0,
+   "y": 0.0,
+   "yaw": 3.141593
+  }
+ },
+ "obstacles": [
+  {
+   "name": "WallNorth",
+   "center": [
+    0.0,
+    2.6
+   ],
+   "size": [
+    20.4,
+    0.2
+   ],
+   "height": 2.0
+  },
+  {
+   "name": "WallSouth",
+   "center": [
+    0.0,
+    -2.6
+   ],
+   "size": [
+    20.4,
+    0.2
+   ],
+   "height": 2.0
+  },
+  {
+   "name": "WallEast",
+   "center": [
+    10.1,
+    0.0
+   ],
+   "size": [
+    0.2,
+    5.0
+   ],
+   "height": 2.0
+  },
+  {
+   "name": "WallWest",
+   "center": [
+    -10.1,
+    0.0
+   ],
+   "size": [
+    0.2,
+    5.0
+   ],
+   "height": 2.0
+  },
+  {
+   "name": "PillarA",
+   "center": [
+    -8.0,
+    2.3
+   ],
+   "size": [
+    0.4,
+    0.4
+   ],
+   "height": 1.2
+  },
+  {
+   "name": "PillarB",
+   "center": [
+    -0.6,
+    -2.25
+   ],
+   "size": [
+    0.5,
+    0.5
+   ],
+   "height": 1.2
+  },
+  {
+   "name": "PillarC",
+   "center": [
+    1.0,
+    2.3
+   ],
+   "size": [
+    0.4,
+    0.4
+   ],
+   "height": 1.2
+  },
+  {
+   "name": "CrateD",
+   "center": [
+    9.0,
+    -2.1
+   ],
+   "size": [
+    0.8,
+    0.6
+   ],
+   "height": 0.9
+  }
+ ],
+ "bounds": {
+  "x": [
+   -10.0,
+   10.0
+  ],
+  "y": [
+   -2.5,
+   2.5
+  ]
+ },
+ "terrain": {
+  "mesh_prim": "/World/Environment/Terrain",
+  "material": {
+   "static_friction": 1.0,
+   "dynamic_friction": 1.0,
+   "restitution": 0.0
+  },
+  "features": [
+   {
+    "type": "rough",
+    "x0": -5.0,
+    "x1": -1.0,
+    "y0": -2.5,
+    "y1": 2.5,
+    "cell": 0.1,
+    "height": [
+     0.01,
+     0.06
+    ],
+    "step": 0.01,
+    "seed": 11
+   },
+   {
+    "type": "boxes",
+    "x0": 2.0,
+    "x1": 7.0,
+    "y0": -2.5,
+    "y1": 2.5,
+    "cell": 0.45,
+    "height": [
+     0.025,
+     0.1
+    ],
+    "seed": 12
+   }
+  ]
+ },
+ "director_camera": {
+  "mode": "follow",
+  "offset": [
+   -2.5,
+   -3.0,
+   2.5
+  ],
+  "width": 960,
+  "height": 540,
+  "focal_length": 16.0
+ }
+}

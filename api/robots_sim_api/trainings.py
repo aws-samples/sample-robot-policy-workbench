@@ -38,7 +38,7 @@ from robots_sim_contracts.packages import model_fits
 from robots_sim_contracts.training_metrics import METRIC_DEFINITIONS, RL_METRIC_DEFINITIONS
 from robots_sim_contracts.pricing import hourly, training_cost
 from robots_sim_contracts.training import (HUB_STAGE_INSTANCE, OverrideError, sft_overrides, INSTANCES, KEEP_CHECKPOINTS, MAX_BATCH, MAX_RL_ENVS,
-                                           MAX_RL_ITERATIONS, MAX_STEPS, MEDIA_MAX_S, NAME_RE, RECIPES, RL_BUNDLE_FILES,
+                                           MAX_RL_ITERATIONS, MAX_STEPS, MEDIA_MAX_S, NAME_RE, RECIPES, RL_BUNDLE_FILES, FAUNA_BUNDLE_FILES,
                                            RL_RECIPES, MAX_SWEEP, capacity_error, expert_dataset_item, fallback_types,
                                            gpus, is_rl, rl_estimate_hours, rl_media, rl_overrides,
                                            rl_max_runtime_seconds, rl_model_doc, rl_result,
@@ -651,11 +651,13 @@ def _validate_rl(store: RunStore, backend: TrainingBackend, recipe: str, payload
         if src.get("iterations") and iterations <= int(src["iterations"]):
             raise ApiError(400, f"'iterations' is the total after resuming: more than the {src['iterations']} "
                                 f"{src['trainingId']} already trained")
+    if r.get("trainer") == "fauna_lab" and (spot or payload.get("resumeFrom")):
+        raise ApiError(400, "Sprout (fauna-lab) trainings run on-demand and do not resume yet: drop 'spot' and 'resumeFrom'")
     smoke = payload.get("smoke", True)
     if not isinstance(smoke, bool):
         raise ApiError(400, "'smoke' must be a boolean")
-    if r.get("scripted"):
-        smoke = False                    # a scripted expert has nothing to train: the job only records
+    if r.get("scripted") or r.get("import_checkpoint"):
+        smoke = False                    # a scripted expert / an imported checkpoint has nothing to train
     rec_eps = payload.get("recordEpisodes")
     if rec_eps is not None and (not r.get("record") or not isinstance(rec_eps, int) or isinstance(rec_eps, bool)
                                 or not 1 <= rec_eps <= MAX_RECORD_EPISODES):
@@ -664,6 +666,18 @@ def _validate_rl(store: RunStore, backend: TrainingBackend, recipe: str, payload
         overrides = rl_overrides(payload.get("hyperparameters"), recipe)
     except ValueError as e:
         raise ApiError(400, f"'hyperparameters': {e}") from e
+    plugin = None
+    if payload.get("component") is not None:
+        # a plugin of fauna-lab's trainer (levels 3 to 5 of the search space): a pushed bundle of kind recipe, engine fauna_lab
+        if r.get("trainer") != "fauna_lab" or r.get("import_checkpoint"):
+            raise ApiError(400, f"recipe {recipe} takes no component (only a fauna-lab training does)")
+        from .runs import resolve_component
+        plugin = resolve_component(_BackendText(backend), payload["component"], str(r["robot"]))
+        if plugin["kind"] != "recipe" or plugin.get("engine") != "fauna_lab":
+            raise ApiError(400, f"component {plugin['name']!r} is not a fauna_lab recipe (kind recipe, engine fauna_lab)")
+        if plugin.get("train"):
+            raise ApiError(400, "a component with a 'train' entry (a whole trainer of its own) is not supported yet: "
+                                "use 'register' to add algorithms, critics, rewards and hooks to fauna-lab's trainer")
     arm = payload.get("armAction")
     if arm is not None and arm not in (r.get("arm_actions") or []):
         raise ApiError(400, f"'armAction' must be one of {r.get('arm_actions') or []} for recipe {recipe}")
@@ -674,6 +688,7 @@ def _validate_rl(store: RunStore, backend: TrainingBackend, recipe: str, payload
             **({"recordEpisodes": rec_eps} if rec_eps else {}),
             **({"randomisation": float(level)} if level else {}),
             **({"armAction": arm} if arm else {}),
+            **({"component": plugin} if plugin else {}),
             "recipe": recipe, "kind": "rl", "overrides": overrides, "numGpus": gpus(instance), "policyType": r["policy_type"], "datasetId": None, "datasetName": None,
             "robot": r["robot"], "controlStacks": [], "modelName": name, "task": r["task"],
             "displayName": str(payload.get("displayName") or name)[:120], "iterations": iterations, "steps": iterations,
@@ -712,6 +727,21 @@ def _rl_hps(t: dict[str, Any], *, smoke: bool, publish_s3: str, bucket: str = ""
           "keep_checkpoints": KEEP_CHECKPOINTS, "publish_s3": publish_s3,
           "overrides": " ".join(t.get("overrides") or []), "num_gpus": 1 if smoke else (t.get("numGpus") or 1),
           "stage": "smoke" if smoke else "train"}
+    if r.get("trainer") == "fauna_lab":
+        # fauna-lab's own trainer and deploy bundle (images/rl/trainer/fauna_job.py): no Isaac Lab task, no robot package
+        # download, no media or parity gate yet
+        hp.update(trainer="fauna_lab", fauna_config=r["fauna_config"], parity="false", strict_bundle="false", media="false")
+        if r.get("import_checkpoint"):
+            hp["import_checkpoint"] = r["import_checkpoint"]
+        if t.get("component"):
+            c = t["component"]
+            hp.update(component_s3=f"s3://{bucket}/sources/{c['bundle']}/", component_register=c.get("register") or "",
+                      component_params=json.dumps(c.get("params") or {}, separators=(",", ":")))
+        # the velocity-tracking evaluation of the exported bundle (fauna_evaluate.py); the harness is fixed in the image
+        hp.update(eval_episodes=8 if smoke else (r.get("eval") or {}).get("episodes", 0), eval_seed=4242, eval_terrain="flat")
+        if r.get("import_checkpoint"):
+            hp["eval_newton"] = "true"        # the examples are scored in Newton too: a second opinion on the physics engine
+        return {k: str(v) for k, v in hp.items() if k not in ("presets", "rl_library")}
     if t.get("armAction"):
         hp["arm_action"] = t["armAction"]
     if t.get("randomisation"):
@@ -886,6 +916,8 @@ def _time_limit(t: dict[str, Any], stage: str, extra: dict[str, Any]) -> int:
             or (t.get("smokeResult") or {}).get("iterationS") \
             or 3 * min(r["iter_s"].values(), default=1.5)          # an unmeasured GPU: a longer limit
         cap = rl_max_runtime_seconds(int(t["iterations"]), float(iter_s))
+        if r.get("import_checkpoint"):
+            cap = 30 * 60                 # start-up, one export, the upload (the evaluation's 40 min are added below)
         if (r.get("record") or {}).get("episodes"):
             # rendering the expert's demonstrations with two cameras (up to 5x attempts)
             cap += max(90 * 60, 60 * int(t.get("recordEpisodes") or 0))
@@ -1093,7 +1125,8 @@ def _rl_completed(store: RunStore, backend: TrainingBackend, t: dict[str, Any], 
             return
     present = {o["key"].rsplit("/", 1)[-1] for o in backend.list_objects(prefix)}
     rr = RL_RECIPES[t["recipe"]]
-    need = [f for f in RL_BUNDLE_FILES if f != "IO_descriptors.yaml" or (rr.get("robot") and not rr.get("record"))]
+    need = (list(FAUNA_BUNDLE_FILES) if rr.get("trainer") == "fauna_lab" else
+            [f for f in RL_BUNDLE_FILES if f != "IO_descriptors.yaml" or (rr.get("robot") and not rr.get("record"))])
     missing = [f for f in need if f not in present]
     if missing:
         _set(store, tid, {"stages": stages, "status": "failed", "finishedAt": _now_iso(),
@@ -1101,7 +1134,8 @@ def _rl_completed(store: RunStore, backend: TrainingBackend, t: dict[str, Any], 
         return
     doc = rl_model_doc(t, summary, backend.read_json(prefix + "BUNDLE.json"))
     header = (f"# Model package written by robots-sim when RL training job {tid} completed (design §5.11).\n"
-              "# The weights are the policy bundle in this folder (policy.pt + env.yaml + IO_descriptors.yaml).\n")
+              "# The weights are the policy bundle in this folder (policy.pt + env.yaml + IO_descriptors.yaml, or a Fauna\n"
+              "# deploy bundle: policy.onnx + settings.json + metadata.json).\n")
     backend.put_text(prefix + "model.yaml", header + json.dumps(doc, indent=1, ensure_ascii=False) + "\n")
     extra: dict[str, Any] = {}
     if t.get("expertDatasetId") and (summary.get("dataset") or {}).get("s3"):

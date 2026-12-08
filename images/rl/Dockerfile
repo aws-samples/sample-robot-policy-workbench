@@ -33,6 +33,24 @@ RUN uv pip install --python /opt/isaaclab-venv/bin/python "boto3>=1.35,<2" "pyar
 # robots-sim's own Isaac Lab tasks (design §5.11): registered through the isaaclab.tasks entry point
 COPY images/rl/rl_envs /opt/robots-sim/rl_envs
 RUN uv pip install --python /opt/isaaclab-venv/bin/python --no-deps -e /opt/robots-sim/rl_envs
+# Fauna Robotics' fauna-lab (Apache-2.0) at a pinned commit: the Sprout humanoid's trainers (HIM PPO, FIM PPO), its deploy
+# bundle exporter and validator, and its robot model (Git LFS files, checked against their pointers). Same Isaac Lab commit
+# and rsl-rl-lib as this image, so only the packages Isaac Lab's venv lacks are installed, at fauna-lab's locked versions
+# (as fauna-lab's own Dockerfile does). onnxruntime: contracts fauna_runtime.py scores the exported graph.
+ARG FAUNA_LAB_COMMIT=2b22b3c7a5f67bb9c74bec8d7ddc3f6b5e8bd551
+ENV FAUNA_LAB_PATH=/opt/fauna-lab FAUNA_LAB_COMMIT=${FAUNA_LAB_COMMIT}
+COPY images/rl/fetch_fauna_lab.py /tmp/fetch_fauna_lab.py
+RUN set -o pipefail \
+ && /opt/isaaclab-venv/bin/python /tmp/fetch_fauna_lab.py ${FAUNA_LAB_COMMIT} /opt/fauna-lab && rm /tmp/fetch_fauna_lab.py \
+ && cd /opt/fauna-lab \
+ && uv export --frozen --extra train --no-emit-project --no-emit-workspace --no-hashes \
+      | /opt/isaaclab-venv/bin/python docker/locked_requirements.py > /tmp/locked.txt \
+ && uv pip install --python /opt/isaaclab-venv/bin/python --no-deps -r /tmp/locked.txt \
+ && uv pip install --python /opt/isaaclab-venv/bin/python --no-deps ./packages/sprout-motor-params . \
+ && uv pip install --python /opt/isaaclab-venv/bin/python "onnxruntime>=1.18" \
+ && rm /tmp/locked.txt \
+ && test "$(stat -c %s assets/robots/sprout/robot_legs_only.usd)" -gt 100000 \
+ && /opt/isaaclab-venv/bin/python -c "import fauna_lab.deploy, sprout_motor_params, onnxruntime, rsl_rl; print('fauna-lab ok')"
 COPY images/rl/trainer/ /opt/ml/code/
 # shared with the robots-sim API and the tests: the metrics parser (rsl_rl log -> [metrics] lines), the bundle writer and
 # the robot-package values the tasks build robots from (rl_robot.py); on every Isaac Lab process's path (a .pth file),
@@ -42,7 +60,8 @@ COPY images/dataset/robots_sim_dataset /opt/ml/code/robots_sim_dataset
 RUN chmod +x /opt/ml/code/*.sh \
  && /opt/isaaclab-venv/bin/python -c "import site; open(site.getsitepackages()[0] + '/robots_sim_code.pth', 'w').write('/opt/ml/code\nimport robots_sim_yaml_patch\n')" \
  && /opt/isaaclab-venv/bin/python -c "import robots_sim_contracts.rl_robot, moviepy.editor, yaml, robots_sim_yaml_patch; \
-import numpy; print(yaml.dump({'a': numpy.arange(3)}))"
+import numpy; print(yaml.dump({'a': numpy.arange(3)}))" \
+ && /opt/isaaclab-venv/bin/python -c "import robots_sim_contracts.fauna_runtime, robots_sim_contracts.fauna_recipes"
 WORKDIR /workspace/isaaclab
 # SageMaker invokes `docker run <image> train`; the argument is ignored.
 ENTRYPOINT ["/opt/ml/code/rl_entrypoint.sh"]

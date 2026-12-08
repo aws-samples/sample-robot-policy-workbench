@@ -1,0 +1,266 @@
+"""One Fauna Robotics Sprout training job in the robots-sim/rl image: train with fauna-lab, export a deploy bundle, publish.
+
+Selected by ``rl_job.py`` when the hyperparameter ``trainer`` is ``fauna_lab`` (the recipes of contracts
+``fauna_recipes.py``). Same outputs, same ``[metrics]`` lines and the same SUMMARY.json fields the platform reads as the
+stock RL job (``rl_smoke_gate`` needs ``train_rc``, ``train``, ``exported`` and ``bundle_check``), with the bundle being
+fauna-lab's deploy bundle instead of Isaac Lab's ``policy.pt``:
+
+  <publish_s3>   policy.onnx [, policy.onnx.data], settings.json, metadata.json, BUNDLE.json (SHA-256 of each),
+                 params/env.yaml and params/agent.yaml of the run, then SUMMARY.json last
+  <publish_s3>/../logs/   fauna-lab's logs/ folder: TensorBoard events, params, the newest checkpoints
+
+Hyperparameters (strings): recipe, fauna_config (a config of the fauna-lab checkout, e.g. configs/walk.yaml), max_iterations,
+num_envs, seed, overrides (space separated ``env.<path>=<json>`` and ``agent.<path>=<json>``, validated by the platform),
+publish_s3, stage (smoke | train), keep_checkpoints.
+
+Not in this version (the platform refuses the requests that would need them): Spot and resuming, evaluation episodes, the
+parity or runtime gate in the simulator, the progression reel.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+import sys
+import threading
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import rl_job as base  # noqa: E402  (helpers: hp, phase, run, diag, upload_dir, prune_*, newest_checkpoint, parse_train_log)
+
+FAUNA = Path(os.environ.get("FAUNA_LAB_PATH", "/opt/fauna-lab"))
+BUNDLE_FILES = ("policy.onnx", "policy.onnx.data", "settings.json", "metadata.json")
+
+
+def _fetch_component(s3_uri: str, dest: Path) -> Path:
+    """The plugin's bundle (``s3://bucket/sources/<hash>/``) into ``dest``; the platform's own files (``_manifest.json``...) stay."""
+    import boto3
+
+    bucket, _, prefix = s3_uri.removeprefix("s3://").partition("/")
+    prefix = prefix.rstrip("/") + "/"
+    s3 = boto3.client("s3")
+    n = 0
+    for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=prefix):
+        for o in page.get("Contents", []):
+            rel = o["Key"][len(prefix):]
+            if not rel or rel.endswith("/") or rel.startswith("_"):
+                continue
+            out = dest / rel
+            out.parent.mkdir(parents=True, exist_ok=True)
+            s3.download_file(bucket, o["Key"], str(out))
+            n += 1
+    print(f"[fauna_job] plugin: {n} files from {s3_uri}", flush=True)
+    return dest
+
+
+def plugin_args(h: dict, work: Path, agent_ov: dict) -> list[str]:
+    """The command-line arguments every fauna-lab process of the job takes for the candidate's plugin and runner overrides."""
+    out = ["--agent-overrides", json.dumps(agent_ov)]
+    if h.get("component_s3") and h.get("component_register"):
+        folder = _fetch_component(str(h["component_s3"]), work / "plugin")
+        out += ["--component-dir", str(folder), "--component-register", str(h["component_register"]),
+                "--component-params", str(h.get("component_params") or "{}")]
+    return out
+
+
+def _sha(p: Path) -> str:
+    h = hashlib.sha256()
+    with p.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def check_fauna_bundle(d: Path) -> dict:
+    """The bundle against the runtime's own loader and, when fauna-lab is installed, its validator."""
+    from robots_sim_contracts.fauna_runtime import BundleError, load_bundle
+
+    out: dict = {"ok": True}
+    try:
+        b = load_bundle(d)
+        out.update(joints=len(b.joint_names), inputs=b.policy_inputs, carry=sorted(b.carry), outputs=b.settings["policy_outputs"],
+                   command_ranges=b.command_ranges)
+    except BundleError as e:
+        return {"ok": False, "error": "; ".join(e.problems)[:600]}
+    try:
+        from fauna_lab.deploy import validate_bundle
+        validate_bundle(d)
+        out["fauna_validator"] = "ok"
+    except ImportError:
+        out["fauna_validator"] = "not installed"
+    except Exception as e:  # noqa: BLE001 - BundleValidationError lists every problem
+        return {"ok": False, "error": f"fauna_lab.deploy: {e}"[:600]}
+    return out
+
+
+def _export_and_finish(h: dict, summary: dict, ck: Path, cfg_path: Path, work: Path, published: Path, py: list[str],
+                       write_summary, pargs: list[str]) -> int:
+    """Export the checkpoint ``ck`` to a deploy bundle, check it, publish it and finish the job."""
+    base.phase("export")
+    exported = work / "exported"
+    shutil.rmtree(exported, ignore_errors=True)
+    summary["checkpoint"] = str(ck)
+    exp = py + [str(Path(__file__).resolve().parent / "fauna_export.py"), "--config", str(cfg_path), "--load-model", str(ck),
+                "--export-path", str(exported), "--headless", *pargs]
+    summary["export_rc"] = base.run(exp, base.OUT / "export.log", timeout=1800, cwd=FAUNA)
+    summary["exported"] = (exported / "policy.onnx").is_file()
+    ok = summary["exported"]
+    if ok:
+        summary["bundle_check"] = check_fauna_bundle(exported)
+        ok = bool(summary["bundle_check"]["ok"])
+        files = {}
+        for name in BUNDLE_FILES:
+            if (exported / name).is_file():
+                shutil.copy2(exported / name, published / name)
+                files[name] = _sha(published / name)
+        run_dir = ck.parent
+        (published / "params").mkdir(exist_ok=True)
+        for n in ("env.yaml", "agent.yaml"):
+            if (run_dir / "params" / n).is_file():
+                shutil.copy2(run_dir / "params" / n, published / "params" / n)
+        summary["bundle"] = {"files": files, "source_run": run_dir.name if not summary.get("imported") else summary["imported"]}
+        (published / "BUNDLE.json").write_text(json.dumps(summary["bundle"], indent=1))
+    else:
+        summary["bundle_check"] = {"ok": False, "error": "the export wrote no policy.onnx (see export.log)"}
+    if ok and int(h.get("eval_episodes") or 0) > 0:
+        base.phase(f"evaluation: {h['eval_episodes']} episodes through the bundle")
+        out = work / "evaluation.json"
+        ev = py + [str(Path(__file__).resolve().parent / "fauna_evaluate.py"), "--config", str(cfg_path), "--load-model", str(ck),
+                   "--bundle", str(exported), "--episodes", str(h["eval_episodes"]), "--seed", str(h.get("eval_seed") or 4242),
+                   "--terrain", str(h.get("eval_terrain") or "flat"), "--out", str(out), "--headless", *pargs]
+        summary["eval_rc"] = base.run(ev, base.OUT / "evaluate.log", timeout=3000, cwd=FAUNA)
+        if out.is_file():
+            full = json.loads(out.read_text())
+            summary["evaluation"] = {"seed": full["harness"]["seed"], "harness": full["harness"],
+                                     "ours": {"episodes": full["episodes"], "success_rate": 1.0 - full["fall_rate"],
+                                              "tracking_score": full["tracking_score"], "fall_rate": full["fall_rate"],
+                                              "rms_lin": full["rms_lin"], "rms_ang": full["rms_ang"],
+                                              "peak_current_a": full["peak_current_a"], "action_rate": full["action_rate"],
+                                              "per_episode": full["per_episode"]}}
+            if str(h.get("eval_newton", "")).lower() == "true":
+                # a second opinion: the same episodes in Newton (MuJoCo-Warp), fauna-lab's other physics backend. A failure
+                # here is recorded, not fatal: the bundle was scored by the primary evaluation
+                base.phase("evaluation in Newton")
+                nout = work / "evaluation_newton.json"
+                nev = ["env", "FAUNA_PHYSICS_BACKEND=newton", *ev[:-len(["--headless", *pargs])]]
+                nev[nev.index("--out") + 1] = str(nout)
+                nev += ["--headless", *pargs]
+                summary["eval_newton_rc"] = base.run(nev, base.OUT / "evaluate_newton.log", timeout=3000, cwd=FAUNA)
+                if nout.is_file():
+                    nfull = json.loads(nout.read_text())
+                    summary["evaluation"]["newton"] = {k: nfull[k] for k in ("episodes", "tracking_score", "fall_rate", "rms_lin",
+                                                                              "rms_ang", "peak_current_a", "action_rate")}
+                    summary["evaluation"]["newton"]["harness"] = nfull["harness"]
+                else:
+                    summary["evaluation"]["newton_error"] = f"the Newton evaluation wrote nothing (exit {summary['eval_newton_rc']})"
+        else:
+            summary["evaluation_error"] = f"the evaluator wrote nothing (exit {summary['eval_rc']}; see evaluate.log)"
+    summary["finished"], summary["ok"] = time.time(), ok
+    write_summary()
+    base.phase(f"done: {'ok' if ok else 'FAILED'}")
+    print("[fauna_job] summary:", json.dumps({k: v for k, v in summary.items() if k not in ("diag", "train_cmd")}), flush=True)
+    return 0 if ok else 1
+
+
+def main() -> int:
+    from robots_sim_contracts.fauna_recipes import split_overrides
+    from robots_sim_contracts.training_metrics import RslRlParser
+
+    h = base.hp()
+    recipe = h.get("recipe", "adhoc")
+    keep = int(h.get("keep_checkpoints", 3))
+    cfg_rel = str(h.get("fauna_config") or "configs/walk.yaml")
+    iterations = int(h.get("max_iterations", 50))
+    work = base.WORK / recipe
+    published, logs_target = work / "published", work / "logs"
+    for d in (published, logs_target, base.OUT):
+        d.mkdir(parents=True, exist_ok=True)
+    publish_s3 = h.get("publish_s3")
+    summary: dict = {"hyperparameters": h, "started": time.time(), "trainer": "fauna_lab",
+                     "fauna_lab_commit": os.environ.get("FAUNA_LAB_COMMIT")}
+
+    def write_summary() -> None:
+        text = json.dumps(summary, indent=1)
+        (published / "SUMMARY.json").write_text(text)
+        (base.OUT / "SUMMARY.json").write_text(text)
+        if not publish_s3:
+            return
+        parent = publish_s3.rstrip("/").rsplit("/", 1)[0]
+        try:
+            base.upload_dir(logs_target, parent + "/logs/")
+            base.upload_dir(published, publish_s3, last=("SUMMARY.json",))
+        except Exception as e:  # noqa: BLE001
+            print(f"[fauna_job] upload to {publish_s3} failed: {e!r}", flush=True)
+            raise
+
+    base.phase(f"diagnostics (fauna-lab {cfg_rel})")
+    summary["diag"] = base.diag()
+    (base.OUT / "diag.json").write_text(json.dumps(summary["diag"], indent=1))
+    print("[fauna_job] diag:", json.dumps(summary["diag"]), flush=True)
+    if not summary["diag"]["torch"].get("cuda_available"):
+        summary["error"] = "torch cannot see a CUDA device (driver / CUDA 13 mismatch?)"
+        write_summary()
+        return 2
+
+    import yaml
+
+    cfg = yaml.safe_load((FAUNA / cfg_rel).read_text())
+    cfg["training"]["seed"] = int(h.get("seed") or cfg["training"].get("seed") or 42)
+    cfg_path = work / "config.yaml"
+    cfg_path.write_text(yaml.safe_dump(cfg, sort_keys=False))
+    env_ov, agent_ov = split_overrides([o for o in str(h.get("overrides") or "").split() if o])
+    summary["overrides"] = {"env": env_ov, "agent": agent_ov}
+    pargs = plugin_args(h, work, agent_ov)
+    if h.get("component_s3"):
+        summary["plugin"] = {"source": h["component_s3"], "register": h.get("component_register"),
+                             "params": h.get("component_params")}
+
+    # fauna-lab writes <log_path>/<group>/<timestamp>_<run>/ relative to its checkout
+    link = FAUNA / cfg["experiment"]["log_path"]
+    if link.is_symlink() or link.exists():
+        shutil.rmtree(link, ignore_errors=True) if not link.is_symlink() else link.unlink()
+    link.symlink_to(logs_target)
+    stop = threading.Event()
+    threading.Thread(target=base.prune_forever, args=(logs_target, keep, stop, None), daemon=True).start()
+
+    py = [str(base.LAB / "isaaclab.sh"), "-p"]
+    imported = h.get("import_checkpoint")
+    if imported:
+        # Fauna's example policy (a checkpoint of the fauna-lab checkout in this image, with the params it was trained
+        # with next to it): nothing is trained; the export below produces its deploy bundle
+        ck = (FAUNA / str(imported)).resolve()
+        if not ck.is_file() or FAUNA.resolve() not in ck.parents:
+            summary["error"] = f"import_checkpoint {imported!r} is not a file of the fauna-lab checkout"
+            write_summary()
+            return 2
+        summary.update(imported=str(imported), train_rc=0)
+        stop.set()
+        return _export_and_finish(h, summary, ck, cfg_path, work, published, py, write_summary, pargs)
+    train = py + [str(Path(__file__).resolve().parent / "fauna_train.py"), "--config", str(cfg_path), "--headless",
+                  "--max_iterations", str(iterations), "--run_name", "rs"]
+    if h.get("num_envs"):
+        train += ["--num_envs", str(h["num_envs"])]
+    train += ["--env-overrides", json.dumps(env_ov), *pargs]
+    summary["train_cmd"] = train
+    base.phase(f"training -> {iterations} iterations, {h.get('num_envs', 'default')} environments")
+    t0 = time.time()
+    rc = base.run(train, base.OUT / "train.log", tap=RslRlParser(), cwd=FAUNA)
+    summary["train_rc"], summary["train_wall_s"] = rc, round(time.time() - t0, 1)
+    if (base.OUT / "train.log").exists():
+        summary["train"] = base.parse_train_log(base.OUT / "train.log")
+    base.prune_once(logs_target, keep, None)
+
+    ok = rc == 0
+    ck = base.newest_checkpoint(logs_target) if ok else None
+    if ok and ck is None:
+        summary["exported"], ok = False, False
+    stop.set()
+    if ok:
+        return _export_and_finish(h, summary, ck, cfg_path, work, published, py, write_summary, pargs)
+    summary["finished"], summary["ok"] = time.time(), False
+    write_summary()
+    base.phase("done: FAILED")
+    print("[fauna_job] summary:", json.dumps({k: v for k, v in summary.items() if k not in ("diag", "train_cmd")}), flush=True)
+    return 1

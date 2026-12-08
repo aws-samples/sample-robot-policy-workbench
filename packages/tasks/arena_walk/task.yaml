@@ -1,0 +1,20 @@
+# Task package: walk a legged robot to named places on open ground (the flat arena of the Sprout scenes). Same scoring as
+# waypoint_nav, from ground truth only: every waypoint reached in order, no fall, no collision.
+name: arena_walk
+display_name: "Walk to marked places"
+description: "Walk to an ordered list of marked places on flat ground; success = every place reached in order, without a fall or a collision."
+compatible_profiles: [base_legged]
+instruction: "Walk to these places in this order: {waypoints}. Tell me when you are done."
+timeout_s: 180
+success:
+  waypoint_tolerance_m: 0.6
+  ordered: true
+  heading_tolerance_rad: null
+  max_collisions: 0
+  allow_fall: false
+instances:
+  spawn: start
+  candidates: [centre, far_end, north_east, north_west, south_east, south_west]
+  waypoints_per_instance: 3
+  start_noise_m: 0.2
+  start_noise_rad: 0.2

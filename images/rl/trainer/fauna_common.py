@@ -1,0 +1,48 @@
+"""What every fauna-lab process of a Sprout job shares: the plugin and the runner overrides of the candidate.
+
+The training, the export and the evaluation each build fauna-lab's runner from its registered configuration, and a checkpoint
+only loads into the same networks it was trained with. So all three apply the candidate's runner overrides (``agent.*``) and
+its plugin (``register`` and the environment patches) the same way, through :func:`launcher_class`. Import this module only
+after Isaac Sim has started (``_app.launch``): it imports fauna-lab.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+
+def add_arguments(parser) -> None:
+    parser.add_argument("--agent-overrides", default="{}")
+    parser.add_argument("--component-dir", default=None, help="a plugin's folder (fauna_plugin.py)")
+    parser.add_argument("--component-register", default=None)
+    parser.add_argument("--component-params", default="{}")
+
+
+def load_plugin(args) -> Any:
+    """The PluginAPI after the candidate's ``register`` ran (None without a plugin). Call before building a launcher."""
+    if not (args.component_dir and args.component_register):
+        return None
+    import fauna_plugin
+    from fauna_lab.rl import fauna_on_policy_runner as runner_module
+
+    api = fauna_plugin.PluginAPI(runner_module)
+    fauna_plugin.load_plugin(Path(args.component_dir), args.component_register, json.loads(args.component_params), api)
+    return api
+
+
+def launcher_class(base: type, agent_overrides: dict[str, Any], plugin: Any) -> type:
+    """``base`` (a fauna-lab launcher) that applies the plugin's environment patches and the runner overrides to the configs
+    it loads, before the runner is built."""
+    from fauna_lab.envs.config_overrides import apply_overrides
+
+    class _Launcher(base):  # type: ignore[misc, valid-type]
+        def _load_env_agent_cfg(self) -> None:
+            super()._load_env_agent_cfg()
+            if plugin is not None:
+                plugin.apply_env_patches(self._env_cfg)
+            if agent_overrides:
+                apply_overrides(self._agent_cfg, agent_overrides)
+                print(f"[fauna] runner overrides applied: {json.dumps(agent_overrides, sort_keys=True)}", flush=True)
+
+    return _Launcher

@@ -26,6 +26,10 @@ function minutes(s?: number | null): string {
 }
 
 function evalText(e?: RlEval | null, success?: string | null): string {
+  if (e?.tracking_score) {            // a Sprout walking policy scored through its deploy bundle (design §5.15)
+    const t = e.tracking_score;
+    return `tracking ${t.mean.toFixed(3)} ± ${(t.ci95 ?? 0).toFixed(3)} · ${((e.fall_rate ?? 0) * 100).toFixed(0)} % falls · ${e.episodes} episodes`;
+  }
   if (!e || e.mean_return == null) return "–";
   let out = `${e.mean_return.toFixed(1)} ± ${(e.ci95 ?? 0).toFixed(1)}`;
   if (success && e.success_rate != null) out += ` · ${(e.success_rate * 100).toFixed(0)} % ${success === "timeout" ? "full episodes" : success === "lift" ? "lifted" : "succeeded"}`;

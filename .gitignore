@@ -13,6 +13,7 @@ packages/**/fetched/
 
 semantic-review/
 wiki/
+dev/
 
 # Python packaging output (pip install ./client ./contracts)
 build/

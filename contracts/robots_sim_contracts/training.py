@@ -437,6 +437,8 @@ def trained_model_doc(training: dict[str, Any], dataset: dict[str, Any], summary
 MAX_RL_ITERATIONS = 30_000
 MAX_RL_ENVS = 16_384
 RL_BUNDLE_FILES = ("policy.pt", "env.yaml", "IO_descriptors.yaml", "agent.yaml", "BUNDLE.json")
+# a Fauna deploy bundle (fauna_recipes.py): the graph, its settings and provenance, and the hashes the job recorded
+FAUNA_BUNDLE_FILES = ("policy.onnx", "settings.json", "metadata.json", "BUNDLE.json")
 # Demo media and evaluation of a finished RL job (design §5.11). Per recipe:
 #   steps_per_env  rsl_rl's num_steps_per_env of the task's agent config (env steps per iteration; sizes clip intervals)
 #   video      {"length": env steps per clip, "train_clips": clips recorded while training (0 = none: rendering the
@@ -674,6 +676,12 @@ RL_RECIPES.update({
 })
 
 
+# Fauna Robotics Sprout recipes (trainer: fauna_lab; see fauna_recipes.py)
+from .fauna_recipes import FAUNA_RECIPES, fauna_overrides, is_fauna  # noqa: E402
+
+RL_RECIPES.update(FAUNA_RECIPES)
+
+
 def is_rl(recipe: str) -> bool:
     return recipe in RL_RECIPES
 
@@ -697,14 +705,15 @@ def rl_smoke_gate(summary: dict[str, Any]) -> tuple[bool, list[str], float | Non
     reasons: list[str] = []
     if summary.get("error"):
         reasons.append(str(summary["error"]))
-    if summary.get("train_rc") not in (0,):
+    if summary.get("train_rc") not in (0,) and not summary.get("imported"):
         reasons.append(f"the trainer exited {summary.get('train_rc')}")
     tr = summary.get("train") or {}
-    if not tr.get("iterations_logged"):
-        reasons.append("no training iteration was logged")
-    last = tr.get("last_reward")
-    if last is None or not math.isfinite(float(last)):
-        reasons.append(f"the mean reward is {last}")
+    if not summary.get("imported"):                 # an imported checkpoint (Fauna's example policy) trains nothing
+        if not tr.get("iterations_logged"):
+            reasons.append("no training iteration was logged")
+        last = tr.get("last_reward")
+        if last is None or not math.isfinite(float(last)):
+            reasons.append(f"the mean reward is {last}")
     if not summary.get("exported"):
         reasons.append("the policy was not exported (no exported/policy.pt)")
     chk = summary.get("bundle_check") or {}
@@ -785,20 +794,26 @@ def rl_model_doc(training: dict[str, Any], summary: dict[str, Any] | None, bundl
     control stack but by the simulator's robot adapter (``sim.policy.bundle``), so it has an interface block that
     says what command it tracks, not cameras."""
     r = RL_RECIPES[training["recipe"]]
+    fauna = r.get("trainer") == "fauna_lab"
     res = rl_result(summary or {}) or {}
     return {
         "name": training["modelName"], "display_name": training.get("displayName") or training["modelName"],
-        "description": (f"{r['display_name']}: {training['iterations']} iterations, {training['numEnvs']} environments, "
+        "description": ((f"{r['display_name']}: exported from the checkpoint Fauna Robotics ships with fauna-lab "
+                         f"({r['imported_iterations']} iterations; job {training['trainingId']}).") if r.get("import_checkpoint") else
+                        f"{r['display_name']}: {training['iterations']} iterations, {training['numEnvs']} environments, "
                         f"seed {training['seed']} (training job {training['trainingId']})."),
         "policy_type": r["policy_type"], "robots": [r["robot"]] if r["robot"] else [], "tasks": [],
         "source": {"training": training["trainingId"], "recipe": training["recipe"], "task": r["task"],
                    "rl_library": r["rl_library"], "presets": r["presets"], "revision": None, "url": None, "hub": None},
-        "licence": "bsd-3-clause (policy); trained with NVIDIA Isaac Sim under the NVIDIA Omniverse licence",
-        "weights": ".", "bundle": {"files": list(RL_BUNDLE_FILES), "sha256": (bundle or {}).get("files") or {},
-                                        "source_run": (bundle or {}).get("source_run")},
-        "interface": {"kind": "isaaclab_policy", "command": "planar velocity [vx, vy, wz]"},
+        "licence": ("trained with fauna-lab (Apache-2.0) for the Sprout robot (CC BY 4.0, Fauna Robotics) in NVIDIA Isaac Sim "
+                    "under the NVIDIA Omniverse licence" if fauna else
+                    "bsd-3-clause (policy); trained with NVIDIA Isaac Sim under the NVIDIA Omniverse licence"),
+        "weights": ".", "bundle": {"files": list(FAUNA_BUNDLE_FILES if fauna else RL_BUNDLE_FILES),
+                                   "sha256": (bundle or {}).get("files") or {}, "source_run": (bundle or {}).get("source_run")},
+        "interface": ({"kind": "fauna_bundle", "command": "planar velocity [vx, vy, wz]", "control_hz": 50} if fauna else
+                      {"kind": "isaaclab_policy", "command": "planar velocity [vx, vy, wz]"}),
         "inference": {"engine": "physx"},
-        "training": {"framework": "isaaclab 3.0.0", "recipe": training["recipe"], "iterations": training["iterations"],
+        "training": {"framework": "fauna-lab (Isaac Lab 3.0.0)" if fauna else "isaaclab 3.0.0", "recipe": training["recipe"], "iterations": training["iterations"],
                      "num_envs": training["numEnvs"], "seed": training["seed"], "instance_type": training.get("instanceType")},
         "reported": {"result": _reported(res, (summary or {}).get("evaluation") or {}),
                      "setting": "training reward and evaluation episodes in Isaac Lab (not a robots-sim episode verdict)",
@@ -848,6 +863,8 @@ MAX_SWEEP = 12
 def rl_overrides(values: dict[str, Any] | None, recipe: str | None = None) -> list[str]:
     """Validated Hydra overrides ``key=value`` (sorted), or ValueError naming what is wrong. A recipe may allow more
     (``RL_RECIPES[recipe]["overrides"]``: its task's own settings)."""
+    if is_fauna(RL_RECIPES.get(recipe)):
+        return fauna_overrides(values, recipe)
     allowed = {**RL_OVERRIDES, **((RL_RECIPES.get(recipe) or {}).get("overrides") or {})}
     out = []
     for k, v in sorted((values or {}).items()):

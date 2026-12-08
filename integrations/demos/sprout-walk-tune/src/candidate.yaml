@@ -1,0 +1,14 @@
+# MODIFIABLE. What experiment.yaml's candidate is. Start: the baseline's own training block with another seed, so the first
+# experiment measures the noise of training plus evaluation (its difference to the baseline is not a gain).
+training:
+  recipe: fauna_sprout_walk
+  iterations: 700                  # at most the project's limit
+  numEnvs: 4096
+  seed: 43
+  acceptLicence: true
+  # overrides:                     # paths of the environment config; every reward term has a weight
+  #   rewards.foot_clearance.weight: 2.0
+  #   events.push_robot.params.velocity_range.x: [-0.5, 0.5]
+  # agent:                         # paths of the runner config
+  #   algorithm.lam: 0.95
+  #   actor_critic.critic.mlp_hidden_dims: [512, 256, 128]

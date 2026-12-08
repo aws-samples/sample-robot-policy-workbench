@@ -523,6 +523,12 @@ export interface RlEval {
   successes?: number;
   success_rate?: number;
   unfinished?: number;
+  /** a Sprout walking policy (Fauna deploy bundle): the share of control steps tracking the commanded velocity, and more */
+  tracking_score?: { mean: number; ci95?: number | null };
+  fall_rate?: number;
+  rms_lin?: number;
+  rms_ang?: number;
+  peak_current_a?: number;
   /** how many first episodes each termination term ended (e.g. time_out, object_dropping) */
   terminations?: Record<string, number>;
 }

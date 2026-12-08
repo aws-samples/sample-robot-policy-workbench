@@ -1,0 +1,39 @@
+# robots-sim: Sprout walking policies (`engine: fauna`)
+
+Read this file only when `experiment.yaml` says `engine: fauna` (robot `sprout`, Fauna Robotics' humanoid). It replaces
+the simulator files: there is no run, scene or control stack here.
+
+The rules, the `rs` commands and the exit codes in `SKILL.md` apply here too.
+
+- **What a candidate is.** `src/candidate.yaml` holds a `training:` block (a reinforcement-learning recipe of fauna-lab:
+  `fauna_sprout_walk` trains with HIM PPO, `fauna_sprout_compliant_walk` with FIM PPO), or `model:` naming a model that was
+  already trained and evaluated. `evaluate.sh` (`rs experiment run`) trains the block (cached by its content: the same block
+  never trains twice), reads the evaluation the training job ran on its exported policy, reads the baseline model's
+  evaluation, and compares them episode by episode.
+- **The score.** `tracking_score`: the share of the 1000 control steps of an episode (20 s at 50 Hz) in which the base's
+  velocity is within 0.25 m/s of the commanded velocity and its yaw rate within 0.35 rad/s, zero after a fall, averaged over the
+  evaluation episodes. The commands (they change every 5 s) and two pushes per episode are drawn from a seed, the same for
+  every policy. It is computed on the **exported ONNX policy** through the robot's runtime contract, in a process that the
+  candidate cannot touch. `metrics.json` also has `fall_rate`, `rms_lin`, `rms_ang`, `peak_current_a` and `paired` (an exact
+  sign test of the episodes against the baseline's: use its `p`, not the overlap of two intervals).
+- **What you may change** (the platform checks every path and value; a wrong one is refused with the reason):
+  - `training.overrides`: paths of the environment config, relative to it, for example
+    `rewards.foot_clearance.weight`, `rewards.feet_slide.weight`, `events.push_robot.params.velocity_range.x` (a `[low, high]`
+    pair), `events.push_robot.interval_range_s`, `commands.base_velocity.ranges.lin_vel_x`,
+    `curriculum.command_magnitude.params.final_step`. Every reward term of the task has a `weight`.
+  - `training.agent`: paths of the runner config, for example `algorithm.learning_rate`, `algorithm.entropy_coef`,
+    `algorithm.gamma`, `algorithm.lam`, `algorithm.clip_param`, `algorithm.desired_kl`, `algorithm.num_learning_epochs`,
+    `algorithm.symmetry` (true/false), `algorithm.symmetry_beta`, `algorithm.optimizer` (`adam` | `adamw`),
+    `num_steps_per_env`, `actor_critic.actor.mlp_hidden_dims` (a list of 2 to 5 sizes), `actor_critic.critic.mlp_hidden_dims`,
+    `actor_critic.estimator.n_latents`, `actor_critic.init_noise_std`.
+  - `training.iterations`, `numEnvs`, `seed`: only up to the project's `limits` (in `experiment.yaml`): a block over them is
+    refused before anything starts.
+  - What is not offered is not offered on purpose: the evaluation, its commands, the terminations and the robot.
+- **Cost and time (measured).** A training runs on one `ml.g7e.2xlarge` ($7.31 per hour) at about 5.1 s per iteration with
+  4096 environments (about 710 iterations per hour), plus about 10 minutes of start-up, export and evaluation. The platform
+  tells you the estimate when it accepts the job. A 200-iteration run reached a mean reward of 2.05 from -15.2: the
+  shipped policies trained for 20000 iterations, so a short training is a different question from "a good walk".
+- **Read the evaluation before you change anything.** The first experiment is the baseline's own configuration with another
+  seed: its difference to the baseline is the noise of the whole procedure (training and evaluation), and no later gain
+  smaller than that is a result.
+- **Never** treat a valid bundle or a high score in simulation as safe for the robot. Nothing here deploys anything.

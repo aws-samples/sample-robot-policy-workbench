@@ -1532,6 +1532,43 @@ raised the oranges placed per episode from 0.10 to 0.85 while the success rate s
 stopped on its patience.
 
 
+### 5.15 Sprout: fauna-lab, deploy bundles and their evaluation
+
+Fauna Robotics' Sprout humanoid walks with policies trained by [fauna-lab](https://github.com/Fauna-Robotics/fauna-lab)
+(Apache-2.0; the robot model and the example policies are CC BY 4.0) in Isaac Lab 3.0.0 on Isaac Sim 6.2, the pair of the RL
+image (§5.11). The workbench pins one commit of it in the image (`FAUNA_LAB_COMMIT`, `images/rl/fetch_fauna_lab.py`: the source
+archive, with each Git LFS file fetched from GitHub's media endpoint and checked against the SHA-256 and size of its pointer),
+installs the packages Isaac Lab's venv lacks at fauna-lab's locked versions, and runs its trainers from the platform.
+
+- **Recipes** (`contracts/robots_sim_contracts/fauna_recipes.py`, `trainer: fauna_lab`): `fauna_sprout_walk` (HIM PPO) and
+  `fauna_sprout_compliant_walk` (FIM PPO), and for each an `..._example` recipe that exports the checkpoint Fauna ships (in the
+  image) without training. A request's `hyperparameters` are an allowlist with a type and range per path: environment paths
+  (`env.rewards.<term>.weight`, push, commands, curriculum), runner paths (`agent.algorithm.*`, `agent.actor_critic.*`) as
+  numbers, integers, booleans, `[low, high]` pairs, integer lists and enumerated strings. Terminations, the evaluation and the
+  robot are not offered.
+- **The job** (`images/rl/trainer/fauna_job.py`, chosen by `rl_job.py` for `trainer: fauna_lab`): fauna-lab's `train.py`
+  through `fauna_train.py` (which also applies the runner overrides, for which fauna-lab has no flag), export of the newest
+  checkpoint to a **deploy bundle** (`policy.onnx`, `settings.json`, `metadata.json`), validation by fauna-lab's validator and by
+  `fauna_runtime.load_bundle`, then the evaluation below. Same `[metrics]` lines, SUMMARY.json and smoke gate as §5.11. No Spot,
+  no resume, no reel yet.
+- **The bundle runtime** (`contracts/robots_sim_contracts/fauna_runtime.py`): NumPy and ONNX Runtime, no Isaac or ROS import.
+  It reads a bundle, refuses what the robot would refuse (schema, 50 Hz, joint lists, inputs outside the robot's observations,
+  missing outputs, hashes) and what a candidate could abuse (operators outside the standard domains, weights stored outside the
+  bundle folder), feeds the observations and the carried state, and returns motor targets, stiffness and damping. 0.13 ms per
+  step on a CPU for the 27-joint bundle.
+- **The evaluation** (`images/rl/trainer/fauna_evaluate.py`): 64 episodes of 20 s (1000 control steps) in fauna-lab's
+  environment with a fixed harness: commands redrawn every 5 s from fixed ranges, two pushes, fixed tolerances (0.25 m/s,
+  0.35 rad/s) and fall rule, all from numpy generators seeded by (seed, episode) so every policy meets the same episodes. The
+  exported **graph** is run through `fauna_runtime` and its `actions` output steps the environment, as fauna-lab's `run.py`
+  steps it with the wrapper's. `tracking_score` is the share of steps within tolerance, zero after a fall. The result is in the
+  job's SUMMARY.json (`evaluation.ours`, with per-episode values) and in the training's `media.evaluation`.
+- **Experiments** (`client/robots_sim_client/experiment_train.py`, `engine: fauna`): the score of a candidate is its training
+  job's evaluation, compared episode by episode with a baseline model's (same harness required), under `limits` on the
+  training block and `constraints` on the evaluation.
+- **Catalogue.** The robot package `sprout` (model assets pinned in `assets.yaml`, `scripts/pin_fauna_assets.py`), the models
+  the jobs register (`policy_type: fauna_bundle`, `weights: .`), and workbench scenes for it. The API refuses runs on the robot
+  until the simulator has an adapter for the bundles (`sim.policy.adapter_available`).
+
 ---
 
 ## 6. Run lifecycle (T1)

@@ -49,6 +49,17 @@ def load_spec(project: Path) -> dict[str, Any]:
     if not f.exists():
         raise SpecError(f"{f} not found")
     spec = yaml.safe_load(f.read_text()) or {}
+    if spec.get("engine") == "fauna":      # scored by a training job's evaluation (experiment_train.py): no scene or episodes
+        for k in ("robot", "candidate", "baseline"):
+            if k not in spec:
+                raise SpecError(f"experiment.yaml: '{k}' is required")
+        if not isinstance(spec["baseline"], dict) or not spec["baseline"].get("model"):
+            raise SpecError("experiment.yaml: for engine fauna the baseline is a model: {model: <name>}")
+        spec.setdefault("name", project.resolve().name)
+        spec.setdefault("metric", "tracking_score")
+        spec.setdefault("budget", {})
+        spec.setdefault("seeds", {"development": 4242})
+        return spec
     for k in ("scene", "task", "robot", "candidate", "baseline", "episodes"):
         if k not in spec:
             raise SpecError(f"experiment.yaml: '{k}' is required")
@@ -169,6 +180,14 @@ def run_experiment(project: Path, client: Client, store: Store, *, stage: str = 
     except (CandidateError, yaml.YAMLError) as e:
         return EXIT_CANDIDATE, {"metric": None, "status": "invalid", "metrics": {}, "notes": f"the candidate is invalid: {e}"}
     spec = {**spec, "candidate": cand}
+    if spec.get("engine") == "fauna":
+        from .experiment_train import run_training_experiment
+
+        if stage != "development":
+            return EXIT_SPEC, {"metric": None, "status": "invalid", "metrics": {},
+                               "notes": "an engine fauna experiment has the development stage only (the harness is fixed in the image)"}
+        return run_training_experiment({**spec, "_project": project}, cand, client, store, prepare=prepare, git=git,
+                                       started=started, log=log, poll_s=poll_s, train_wait=train_wait, train_only=train_only)
     if stage == "screen":
         return screen(project, spec, git, started, log)
     ehash = experiment_hash(spec, stage)

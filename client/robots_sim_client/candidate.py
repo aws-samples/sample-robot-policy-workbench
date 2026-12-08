@@ -16,6 +16,19 @@
       imageAugmentation: true            #   freezeVisionEncoder (SmolVLA), chunkSize (smolvla, act, diffusion), seed
       acceptLicence: true
 
+An RL training (a reinforcement-learning recipe such as ``fauna_sprout_walk``) has no dataset. It names the recipe, a
+compute size and, as levels 1 and 2 of the search space, overrides of the environment (``overrides``, paths relative to the
+env cfg) and of the runner and algorithm (``agent``, paths relative to the runner cfg); every path is checked against the
+recipe's allowlist (``GET /v1/training/recipes``):
+
+    training:
+      recipe: fauna_sprout_walk
+      seed: 42
+      iterations: 3000                     # numEnvs, instanceType, smoke: optional
+      overrides: {rewards.foot_clearance.weight: 2.0, events.push_robot.params.velocity_range.x: [-0.5, 0.5]}
+      agent: {algorithm.lam: 0.95, actor_critic.critic.mlp_hidden_dims: [512, 256, 128]}
+      acceptLicence: true
+
 A training is cached by the hash of its block (with the dataset resolved), a mixture by the hash of its sources: a
 repeated configuration neither trains nor mixes again once it has succeeded (or while it runs). A failed one is not
 kept: the next experiment with the same block tries again. The cache lives in the experiment store with the results.
@@ -30,12 +43,17 @@ from typing import Any, Callable
 
 import yaml
 
+from robots_sim_contracts import training as _training
+
 from .api import Client, RsError
 
 TRAINING_KEYS = {"recipe", "dataset", "initFrom", "steps", "batchSize", "datasetEpisodes", "instanceType", "acceptLicence",
                  "spot", "smoke",
                  # method knobs (validated by the platform per recipe: contracts training.sft_overrides)
                  "learningRate", "weightDecay", "imageAugmentation", "freezeVisionEncoder", "chunkSize", "seed"}
+# an RL training (no dataset): compute and the allowlisted overrides of the environment and of the runner
+RL_TRAINING_KEYS = {"recipe", "seed", "iterations", "numEnvs", "instanceType", "acceptLicence", "smoke", "overrides", "agent",
+                    "component", "componentParams"}   # component: a folder of the project (a plugin of fauna-lab's trainer)
 INFRA_MARKERS = ("capacity", "insufficient", "resourcelimitexceeded", "throttl", "internal error", "internalservererror")
 
 
@@ -55,7 +73,11 @@ def load_candidate(project: Path, spec: dict[str, Any]) -> dict[str, Any]:
     if not (cand.get("controller") or cand.get("model") or cand.get("component") or cand.get("training")):
         raise CandidateError("the candidate needs a controller, a model, a component or a training block")
     t = cand.get("training")
-    if t is not None:
+    if isinstance(t, dict) and t.get("recipe") and _training.is_rl(str(t["recipe"])):
+        _check_rl_training(t)
+        if cand.get("component"):
+            raise CandidateError("a candidate either trains a model or runs a component, not both")
+    elif t is not None:
         if not isinstance(t, dict) or not t.get("recipe") or not t.get("dataset"):
             raise CandidateError("training: needs at least 'recipe' and 'dataset'")
         unknown = sorted(set(t) - TRAINING_KEYS)
@@ -67,6 +89,33 @@ def load_candidate(project: Path, spec: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(inf, dict) or set(inf) - {"action_steps", "instruction"}:
         raise CandidateError("inference: only action_steps and instruction")
     return cand
+
+
+def rl_hyperparameters(t: dict[str, Any]) -> dict[str, Any]:
+    """The request's ``hyperparameters`` of an RL block: environment paths under ``env.``, runner paths under ``agent.``."""
+    return {**{f"env.{k}": v for k, v in (t.get("overrides") or {}).items()},
+            **{f"agent.{k}": v for k, v in (t.get("agent") or {}).items()}}
+
+
+def _check_rl_training(t: dict[str, Any]) -> None:
+    unknown = sorted(set(t) - RL_TRAINING_KEYS)
+    if unknown:
+        raise CandidateError(f"training: unknown keys {unknown} for an RL recipe (allowed: {sorted(RL_TRAINING_KEYS)})")
+    for key in ("overrides", "agent"):
+        if t.get(key) is not None and not (isinstance(t[key], dict) and all(isinstance(k, str) for k in t[key])):
+            raise CandidateError(f"training.{key} must be a mapping of paths to values")
+    if t.get("component") is not None and not (isinstance(t["component"], str) and t["component"]):
+        raise CandidateError("training.component must be a folder of the project (a plugin: component.yaml)")
+    if t.get("componentParams") is not None and not (t.get("component") and isinstance(t["componentParams"], dict)):
+        raise CandidateError("training.componentParams is a mapping, and needs training.component")
+    for key in ("iterations", "numEnvs", "seed"):
+        v = t.get(key)
+        if v is not None and (isinstance(v, bool) or not isinstance(v, int) or v < (0 if key == "seed" else 1)):
+            raise CandidateError(f"training.{key} must be a positive integer")
+    try:
+        _training.rl_overrides(rl_hyperparameters(t), str(t["recipe"]))
+    except ValueError as e:
+        raise CandidateError(f"training: {e}") from e
 
 
 def run_side(cand: dict[str, Any]) -> dict[str, Any]:
@@ -164,13 +213,30 @@ def prepare(project: Path, spec: dict[str, Any], cand: dict[str, Any], client: C
         return Prepared(model=cand.get("model"), controller=cand.get("controller"))
     name = spec["name"]
     wait = float(train_wait if train_wait is not None else timeout_s or (spec.get("budget") or {}).get("train_wall_min", 600) * 60)
-    ds, spent, err, infra = _dataset(client, store, name, t["dataset"], log, poll_s, wait)
-    if err and err.startswith(PENDING):
-        return Prepared(pending=err[len(PENDING):], usd=spent)
-    if err:
-        return Prepared(error=err, infra=infra, usd=spent)
-    body = {k: v for k, v in t.items() if k != "dataset"} | {"dataset": ds, "robot": spec["robot"]}
-    h = _hash(body)
+    if _training.is_rl(str(t["recipe"])):
+        ds, spent = None, 0.0
+        body = {k: v for k, v in t.items() if k not in ("overrides", "agent", "component", "componentParams")}
+        if hp := rl_hyperparameters(t):
+            body["hyperparameters"] = hp
+        body["robot"] = spec["robot"]
+        plugin = None
+        if t.get("component"):
+            try:
+                plugin = client.component(str(project / t["component"]), t.get("componentParams") or None)
+            except Exception as e:  # noqa: BLE001 - the plugin's folder is the agent's: its failure, with the reason
+                return Prepared(error=f"the plugin {t['component']!r} was refused: {e}", usd=spent)
+            body["component"] = plugin
+    
+    else:
+        ds, spent, err, infra = _dataset(client, store, name, t["dataset"], log, poll_s, wait)
+        if err and err.startswith(PENDING):
+            return Prepared(pending=err[len(PENDING):], usd=spent)
+        if err:
+            return Prepared(error=err, infra=infra, usd=spent)
+        body = {k: v for k, v in t.items() if k != "dataset"} | {"dataset": ds, "robot": spec["robot"]}
+    # a training is the same when the plugin's content and parameters are: not its commit or where it was pushed from
+    h = _hash({**body, "component": {"bundle": body["component"]["bundle"], "params": body["component"].get("params")}}
+              if body.get("component") else body)
     key = f"{name}/trainings/{h}.json"
     entry = store.read(key)
     if not entry:

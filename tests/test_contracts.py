@@ -36,8 +36,8 @@ def test_missing_package_is_a_clear_error():
 def test_catalog_lists_control_stacks_per_robot():
     cat = full_catalog(PKG)
     robots = {r["name"]: r for r in cat["robots"]}
-    assert set(robots) == {"rover", "quadruped", "go2", "h1", "so101"}
-    for name in ("rover", "quadruped", "go2", "h1"):
+    assert set(robots) == {"rover", "quadruped", "go2", "h1", "so101", "sprout"}
+    for name in ("rover", "quadruped", "go2", "h1", "sprout"):
         assert set(robots[name]["control_stacks"]) == {"nav2_waypoints", "fm_agent", "component"}
     assert robots["so101"]["control_stacks"] == ["component", "policy_server", "replay", "smolvla"]
     for r in robots.values():

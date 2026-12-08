@@ -31,6 +31,11 @@ KINDS = ("policy", "controller", "recipe")
 # recipe: a trainer, ``train(dataset, out, params) -> metrics`` run as a SageMaker job on the training image (runtime
 # train), whose ``policy`` entrypoint (``make_policy(robot, params, instruction)``, with ``params["model_dir"]``) runs
 # the trained model; the trained model is registered with this bundle as its code
+# A recipe with ``engine: fauna_lab`` is a plugin of fauna-lab's trainer (the Sprout, RL image): ``register: pkg.mod:fn``
+# (``fn(api, params)`` adds algorithms, critics, hooks and environment changes) and/or ``train: pkg.mod:fn``; it has no
+# ``entrypoint`` or ``policy`` (the model it produces is a deploy bundle the simulated firmware runs)
+FAUNA_ENGINE = "fauna_lab"
+FAUNA_ENTRIES = ("register", "train")
 RUNTIMES = {"policy": ("policy", "vla"), "controller": ("default",), "recipe": ("train",)}
 DEFAULT_RUNTIME = {"policy": "policy", "controller": "default", "recipe": "train"}
 MAX_FILES, MAX_BYTES, MAX_FILE_BYTES = 500, 20 * 1024 * 1024, 5 * 1024 * 1024
@@ -121,10 +126,21 @@ def check_manifest(doc: dict[str, Any]) -> list[str]:
     if kind not in KINDS:
         p.append(f"kind: one of {list(KINDS)}")
         kind = "policy"
-    if not ENTRY.match(str(doc.get("entrypoint", ""))):
-        p.append("entrypoint: 'package.module:function'")
-    if kind == "recipe" and not ENTRY.match(str(doc.get("policy", ""))):
-        p.append("policy: 'package.module:function' returning the trained model's strands-robots Policy")
+    fauna = kind == "recipe" and doc.get("engine") == FAUNA_ENGINE
+    if doc.get("engine") not in (None, FAUNA_ENGINE) or (doc.get("engine") and kind != "recipe"):
+        p.append(f"engine: only a recipe may name an engine, and only {FAUNA_ENGINE!r}")
+    if fauna:
+        given = [k for k in FAUNA_ENTRIES if doc.get(k)]
+        if not given:
+            p.append("a fauna_lab recipe needs 'register' and/or 'train': 'package.module:function'")
+        for k in given:
+            if not ENTRY.match(str(doc[k])):
+                p.append(f"{k}: 'package.module:function'")
+    else:
+        if not ENTRY.match(str(doc.get("entrypoint", ""))):
+            p.append("entrypoint: 'package.module:function'")
+        if kind == "recipe" and not ENTRY.match(str(doc.get("policy", ""))):
+            p.append("policy: 'package.module:function' returning the trained model's strands-robots Policy")
     robots = doc.get("robots")
     if not isinstance(robots, list) or not robots or not all(isinstance(r, str) for r in robots):
         p.append("robots: a list of the robots this component drives")
@@ -150,7 +166,11 @@ def validate(root: Path) -> dict[str, Any]:
     problems = [f"{MANIFEST} {m}" for m in check_manifest(doc)]
     files = bundle_files(root)
     if not problems:
-        for key in ("entrypoint", "policy") if doc.get("kind") == "recipe" else ("entrypoint",):
+        if doc.get("kind") == "recipe" and doc.get("engine") == FAUNA_ENGINE:
+            keys: tuple[str, ...] = tuple(k for k in FAUNA_ENTRIES if doc.get(k))
+        else:
+            keys = ("entrypoint", "policy") if doc.get("kind") == "recipe" else ("entrypoint",)
+        for key in keys:
             mod, _, _ = str(doc[key]).partition(":")
             rel = Path(*mod.split("."))
             if not any(str(f) in (f"{rel}.py", f"{rel}/__init__.py") for f in files):

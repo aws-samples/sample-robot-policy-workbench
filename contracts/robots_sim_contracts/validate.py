@@ -337,6 +337,8 @@ def validate_robot(rep: Report, root: Path, name: str) -> Any:
         if bad := set(b.get("motor_units") or {}) - set(joints):
             rep.error(f"{where}/robot.yaml", f"base.motor_units names unknown joints {sorted(bad)}")
         _check_arm_usd(rep, where, d, doc)
+    elif ((sim.get("policy") or {}).get("runner")) == "fauna_bundle":
+        _check_fauna_robot(rep, where, doc)
     else:
         spec = (sim.get("policy") or {}).get("spec")
         if spec not in LEGGED_SPECS:
@@ -677,7 +679,50 @@ def scene_task_status(scene, task) -> str:
     return "ok"
 
 
-FIRMWARE_POLICY_TYPES = ("isaaclab_locomotion",)
+FIRMWARE_POLICY_TYPES = ("isaaclab_locomotion", "fauna_bundle")
+
+
+def _check_fauna_robot(rep: Report, where: str, doc: dict) -> None:
+    """A legged robot whose firmware runs Fauna deploy bundles (``sim.policy.runner: fauna_bundle``, design §5.15): the
+    robot generation the bundles name, a physics step the 50 Hz policy step is a whole number of, and the policy type
+    its models must have."""
+    f = f"{where}/robot.yaml"
+    pol = (doc.get("sim") or {}).get("policy") or {}
+    if "fauna_bundle" not in firmware_policy_types(doc):
+        rep.error(f, "sim.policy.models.policy_types must list fauna_bundle")
+    if not (pol.get("fauna") or {}).get("robot_generation"):
+        rep.error(f, "sim.policy.fauna.robot_generation is missing (the bundles' settings.json robot_generation)")
+    from .fauna_runtime import CONTROL_DT_S
+
+    dt = float((doc.get("sim") or {}).get("physics_dt") or 0)
+    ratio = CONTROL_DT_S / dt if dt > 0 else 0.0
+    if not ratio or abs(ratio - round(ratio)) > 1e-6:
+        rep.error(f, f"sim.physics_dt {dt}: the {CONTROL_DT_S} s policy step must be a whole number of physics steps")
+
+
+def _validate_fauna_model(rep: Report, root: Path, model: Any, f: str) -> Any:
+    """A Fauna deploy bundle as a model (``weights: .``: policy.onnx, settings.json, metadata.json beside model.yaml).
+    The runtime's own loader decides (contract, hashes, operator domains, external data); then every robot named must
+    run bundles of its generation at a physics step that divides the policy step."""
+    from .fauna_runtime import BundleError, load_bundle
+
+    doc = model.doc
+    gens = set()
+    for rname in doc.get("robots") or []:
+        try:
+            robot = load_robot(rname, root)
+        except PackageError:
+            rep.error(f, f"robots names {rname!r}, which is not a robot package")
+            continue
+        if doc["policy_type"] not in firmware_policy_types(robot.doc):
+            rep.error(f, f"robot {rname} does not list {doc['policy_type']} under sim.policy.models.policy_types")
+        gens.add((((robot.doc.get("sim") or {}).get("policy") or {}).get("fauna") or {}).get("robot_generation"))
+    try:
+        load_bundle(model.dir, robot_generation=next(iter(gens)) if len(gens) == 1 and None not in gens else "sprout")
+    except BundleError as e:
+        for p in e.problems:
+            rep.error(f, f"fauna bundle: {p}")
+    return model
 
 
 def _validate_firmware_model(rep: Report, root: Path, model: Any, f: str) -> Any:
@@ -762,6 +807,8 @@ def validate_model(rep: Report, root: Path, name: str) -> Any:
         return None
     doc, f = model.doc, f"{where}/model.yaml"
     _check_name(rep, f, name, doc)
+    if doc.get("weights") == "." and doc.get("policy_type") == "fauna_bundle":
+        return _validate_fauna_model(rep, root, model, f)
     if doc.get("weights") == "." and doc.get("policy_type") in FIRMWARE_POLICY_TYPES:
         return _validate_firmware_model(rep, root, model, f)
     iface = doc.get("interface") or {}

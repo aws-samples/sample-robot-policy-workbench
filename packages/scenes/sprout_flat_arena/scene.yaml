@@ -1,0 +1,164 @@
+{
+ "name": "sprout_flat_arena",
+ "display_name": "Flat arena for the Sprout (workbench scene)",
+ "description": "Workbench scene, not a fauna-lab asset: flat ground, 16 x 10 m, with walls, markers at the corners and the middle, flat like fauna-lab's `flat` terrain. Generated geometry.",
+ "stage": "scene.usda",
+ "map": "map.yaml",
+ "map_frame_equals_world": true,
+ "spawns": {
+  "start": {
+   "x": -6.0,
+   "y": 0.0,
+   "yaw": 0.0
+  }
+ },
+ "locations": {
+  "start": {
+   "x": -6.0,
+   "y": 0.0,
+   "yaw": 0.0
+  },
+  "centre": {
+   "x": 0.0,
+   "y": 0.0,
+   "yaw": 0.0
+  },
+  "far_end": {
+   "x": 6.0,
+   "y": 0.0,
+   "yaw": 0.0
+  },
+  "north_east": {
+   "x": 5.0,
+   "y": 3.5,
+   "yaw": 0.0
+  },
+  "north_west": {
+   "x": -5.0,
+   "y": 3.5,
+   "yaw": 0.0
+  },
+  "south_east": {
+   "x": 5.0,
+   "y": -3.5,
+   "yaw": 0.0
+  },
+  "south_west": {
+   "x": -5.0,
+   "y": -3.5,
+   "yaw": 0.0
+  },
+  "back_start": {
+   "x": -6.0,
+   "y": 0.0,
+   "yaw": 3.141593
+  }
+ },
+ "obstacles": [
+  {
+   "name": "WallNorth",
+   "center": [
+    0.0,
+    5.1
+   ],
+   "size": [
+    16.4,
+    0.2
+   ],
+   "height": 2.0
+  },
+  {
+   "name": "WallSouth",
+   "center": [
+    0.0,
+    -5.1
+   ],
+   "size": [
+    16.4,
+    0.2
+   ],
+   "height": 2.0
+  },
+  {
+   "name": "WallEast",
+   "center": [
+    8.1,
+    0.0
+   ],
+   "size": [
+    0.2,
+    10.0
+   ],
+   "height": 2.0
+  },
+  {
+   "name": "WallWest",
+   "center": [
+    -8.1,
+    0.0
+   ],
+   "size": [
+    0.2,
+    10.0
+   ],
+   "height": 2.0
+  },
+  {
+   "name": "PillarA",
+   "center": [
+    -7.5,
+    4.5
+   ],
+   "size": [
+    0.4,
+    0.4
+   ],
+   "height": 1.2
+  },
+  {
+   "name": "PillarB",
+   "center": [
+    7.5,
+    -4.5
+   ],
+   "size": [
+    0.4,
+    0.4
+   ],
+   "height": 1.2
+  },
+  {
+   "name": "PillarC",
+   "center": [
+    7.5,
+    4.5
+   ],
+   "size": [
+    0.4,
+    0.4
+   ],
+   "height": 1.2
+  }
+ ],
+ "bounds": {
+  "x": [
+   -8.0,
+   8.0
+  ],
+  "y": [
+   -5.0,
+   5.0
+  ]
+ },
+ "director_camera": {
+  "mode": "follow",
+  "offset": [
+   -2.5,
+   -3.0,
+   2.5
+  ],
+  "width": 960,
+  "height": 540,
+  "focal_length": 16.0
+ }
+}
