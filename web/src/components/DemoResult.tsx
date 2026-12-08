@@ -64,9 +64,9 @@ export default function DemoResult({ t, simulate, onSimulate }: { t: Training; s
       <SpaceBetween size="l">
         <ColumnLayout columns={2} variant="text-grid">
           <Box>
-            {urls.reel
-              ? <video src={urls.reel} controls muted playsInline style={{ width: "100%", borderRadius: 8, background: "#000" }} />
-              : <Box color="text-status-inactive">{walking ? "No video: a walking policy is shown by its scores here, and in the simulator once the robot's bundle adapter exists." : `No reel was produced${m.errors.length ? " (see the notes below)" : ""}.`}</Box>}
+            {(urls.reel ?? (walking ? urls.final : null))
+              ? <video src={(urls.reel ?? urls.final)!} controls muted playsInline style={{ width: "100%", borderRadius: 8, background: "#000" }} />
+              : <Box color="text-status-inactive">{walking ? "No video was recorded for this job (ask for one with video: true); a walking policy is also shown by its scores here." : `No reel was produced${m.errors.length ? " (see the notes below)" : ""}.`}</Box>}
           </Box>
           <KeyValuePairs columns={1} items={[
             { label: "Ours (evaluation episodes)", value: <Box fontSize="heading-l">{evalText(ev?.ours, ev?.success)}</Box> },

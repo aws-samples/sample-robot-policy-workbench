@@ -727,11 +727,18 @@ def _validate_rl(store: RunStore, backend: TrainingBackend, recipe: str, payload
     level = payload.get("randomisation")
     if level is not None and (isinstance(level, bool) or not isinstance(level, (int, float)) or not 0 <= level <= 2):
         raise ApiError(400, "'randomisation' must be a level in [0, 2] (the task's robustness randomisation, design §5.7)")
+    video = payload.get("video", False)
+    if not isinstance(video, bool):
+        raise ApiError(400, "'video' must be a boolean")
+    if video and r.get("trainer") != "fauna_lab":
+        raise ApiError(400, "'video' (one clip of the trained policy walking) is for the Sprout recipes; the other RL recipes "
+                            "record their own reel")
     return {**({"evaluate": ev} if (ev := _evaluate_spec(payload)) else {}),
             **({"recordEpisodes": rec_eps} if rec_eps else {}),
             **({"randomisation": float(level)} if level else {}),
             **({"armAction": arm} if arm else {}),
             **({"component": plugin} if plugin else {}), **({"trainWallMin": wall} if wall else {}),
+            **({"video": True} if video else {}),
             "recipe": recipe, "kind": "rl", "overrides": overrides, "numGpus": gpus(instance), "policyType": r["policy_type"], "datasetId": None, "datasetName": None,
             "robot": r["robot"], "controlStacks": [], "modelName": name, "task": r["task"],
             "displayName": str(payload.get("displayName") or name)[:120], "iterations": iterations, "steps": iterations,
@@ -797,6 +804,8 @@ def _rl_hps(t: dict[str, Any], *, smoke: bool, publish_s3: str, bucket: str = ""
                       component_params=json.dumps(c.get("params") or {}, separators=(",", ":")))
         # the velocity-tracking evaluation of the exported bundle (fauna_evaluate.py); the harness is fixed in the image
         hp.update(eval_episodes=8 if smoke else (r.get("eval") or {}).get("episodes", 0), eval_seed=4242, eval_terrain="flat")
+        if not smoke and (t.get("video") or r.get("import_checkpoint")):
+            hp["video"] = "true"                          # one clip of the policy walking (fauna-lab's own recorder)
         if not smoke:
             hp["eval_extra_terrains"] = "uneven"          # the same 64 episodes on fauna-lab's uneven training terrain
         if r.get("import_checkpoint"):

@@ -14,14 +14,14 @@ training pipeline**, not only their settings. Whether that finds a better walk t
   `register(api, params)` in `<package>/plugin.py`:
   - `api.register_ppo(name, cls)`: a new RL algorithm, named in `agent: {algorithm.class_name: <name>}`;
   - `api.register_actor_critic(name, cls)`: a new actor-critic (a new value function, for one), named in
-    `agent: {actor_critic.class_name: <name>}`;
+    `agent: {actor_critic.class_name: <name>}`; `api.set_exporter(cls)`: the `PolicyWrapper` that exports an actor of a new structure;
   - `api.patch_env_cfg(fn)`: change the built environment config (reward, observation, event and curriculum terms);
   - `train: package.module:function` in `component.yaml` (level 5): your own pipeline around fauna-lab's launcher, `train(ctx, params)`;
   - `api.set_training_hook(factory)`, `api.set_symmetry_manager(cls)`, `api.set_rollout_engine(factory)` (see the toy engine in the
     repository's `examples/components/sprout_single_step_engine`; a whole replacement loop is an advanced option).
 
-  Five plugins are here to read and to start from: `sprout_value_huber` (a Huber value loss), `sprout_ppo_kl` (a KL penalty),
-  `sprout_critic_layernorm` (a critic with LayerNorm), `sprout_value_norm` (a value loss on standardised returns), `sprout_staged_seeds` (a `train` entry: a two-stage pipeline, level 5). Each says in its
+  Six plugins are here to read and to start from: `sprout_value_huber` (a Huber value loss), `sprout_ppo_kl` (a KL penalty),
+  `sprout_critic_layernorm` (a critic with LayerNorm), `sprout_actor_layernorm` (an actor of a new structure and its exporter, `api.set_exporter`), `sprout_value_norm` (a value loss on standardised returns), `sprout_staged_seeds` (a `train` entry: a two-stage pipeline, level 5). Each says in its
   `component.yaml` how to use it. A plugin runs a 200-iteration smoke stage first, so one that does not load costs a few dollars.
 - What a plugin **cannot** change: the exported actor must pass the deploy-bundle checks (it reads only the observations the robot
   computes), and the evaluation runs on the exported graph in another process. `src/experiment.yaml` and `src/evaluate.sh` are

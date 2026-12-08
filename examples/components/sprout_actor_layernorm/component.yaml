@@ -1,0 +1,13 @@
+# A plugin of fauna-lab's trainer for the Sprout (kind recipe, engine fauna_lab): an actor of a new structure (a LayerNorm after each
+# hidden layer of the actor MLP) with its own exporter, a `PolicyWrapper` subclass. The exported graph is the new actor, so the
+# deploy-bundle checks and the evaluation decide whether it is accepted. Use it from a project's candidate.yaml:
+#   training:
+#     recipe: fauna_sprout_walk
+#     component: components/sprout_actor_layernorm
+#     agent: {actor_critic.class_name: HIMActorCriticActorLN}
+name: sprout_actor_layernorm
+kind: recipe
+engine: fauna_lab
+register: sprout_actor_layernorm.plugin:register
+robots: [sprout]
+params: {}

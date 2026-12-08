@@ -43,18 +43,21 @@ The rules, the `rs` commands and the exit codes in `SKILL.md` apply here too.
     agent: {algorithm.class_name: HIMPPOKL}    # the name the plugin registered
   ```
 
-  `api` offers `register_ppo(name, cls)`, `register_actor_critic(name, cls)`, `set_training_hook(factory)`,
-  `set_symmetry_manager(cls)` and `patch_env_cfg(fn)`; the name is then given to the training through
+  `api` offers `register_ppo(name, cls)`, `register_actor_critic(name, cls)`, `set_exporter(cls)` (the `PolicyWrapper`
+  that exports an actor of a new structure), `set_training_hook(factory)`, `set_symmetry_manager(cls)` and `patch_env_cfg(fn)`; the name is then given to the training through
   `agent: {algorithm.class_name: ...}` or `agent: {actor_critic.class_name: ...}`. A plugin that registers a name that exists
-  already is refused. Two examples are in the repository's `examples/components/`: `sprout_value_huber` (a Huber value loss)
-  and `sprout_ppo_kl` (a KL penalty). The first plugin run of a project goes through the 200-iteration smoke stage before
+  already is refused. Examples are in the repository's `examples/components/`: `sprout_value_huber`, `sprout_ppo_kl`, `sprout_value_norm`,
+  `sprout_critic_layernorm`, `sprout_actor_layernorm` (an actor of a new structure with its exporter), `sprout_single_step_engine`
+  and `sprout_staged_seeds`. The first plugin run of a project goes through the 200-iteration smoke stage before
   the full training, so a plugin that does not load costs a few dollars, not an hour.
   - What a plugin cannot change: the exported actor must pass the deploy-bundle checks (it reads only the observations the
     robot computes), and the evaluation runs on the exported graph in another process. A plugin that changes the observation
     the actor needs makes a bundle that fails the check: the training job fails with the reason, and the candidate is invalid.
   - **A replacement rollout loop** (`api.set_rollout_engine(factory)`, level 4): an engine collects the rollout, computes returns and
     updates, in place of the stock loop; `runner.alg` (the actor-critic and its optimizer) stays, so the exported actor is the same
-    structure. `examples/components/sprout_single_step_engine` is a toy that shows the interface.
+    structure. The engine must also fill the runner's reward buffers (`rewbuffer`, `lenbuffer`, `cur_reward_sum`, `cur_episode_length`),
+    or the job logs no mean reward and the platform's smoke gate refuses it. `examples/components/sprout_single_step_engine` is a toy that
+    shows the interface.
   - **A whole trainer** (a `train: pkg.mod:fn` entry in `component.yaml`, level 5): `train(ctx, params)` replaces the single training
     session. `ctx.launcher(**changes)` builds fauna-lab's own launcher for the config with `changes` merged into `training`
     (`num_iterations`, `seed`, `resume_train_params`...), `launcher.launch_training_session()` trains it, `ctx.done(launcher)` ends it

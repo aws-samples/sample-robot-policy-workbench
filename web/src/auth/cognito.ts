@@ -1,6 +1,7 @@
 // Minimal Cognito client: direct calls to the Cognito Identity Provider API (InitiateAuth / RespondToAuthChallenge),
 // no SDK. Supports USER_PASSWORD_AUTH, the NEW_PASSWORD_REQUIRED first-login challenge of an admin-created user,
-// and REFRESH_TOKEN_AUTH. Tokens live in sessionStorage (cleared when the tab closes).
+// and REFRESH_TOKEN_AUTH. The session lives in localStorage, as AWS Amplify's default does: it survives closing the tab and the
+// browser, is shared by the tabs of the app, and is renewed with the refresh token until that expires (30 days).
 import { getConfig } from "../config";
 
 const SESSION_KEY = "robots-sim-session";
@@ -82,13 +83,14 @@ export async function refresh(s: StoredSession): Promise<StoredSession | null> {
 function store(a: NonNullable<AuthResult["AuthenticationResult"]>, email: string): StoredSession {
   const s: StoredSession = { idToken: a.IdToken, accessToken: a.AccessToken, refreshToken: a.RefreshToken,
     expiresAt: Date.now() + a.ExpiresIn * 1000, email };
-  sessionStorage.setItem(SESSION_KEY, JSON.stringify(s));
+  localStorage.setItem(SESSION_KEY, JSON.stringify(s));
   return s;
 }
 
 export function loadSession(): StoredSession | null {
   try {
-    const raw = sessionStorage.getItem(SESSION_KEY);
+    sessionStorage.removeItem(SESSION_KEY);                    // left by an earlier version of the app
+    const raw = localStorage.getItem(SESSION_KEY);
     if (!raw) return null;
     const s = JSON.parse(raw) as StoredSession;
     if (!s.idToken) return null;
@@ -99,5 +101,14 @@ export function loadSession(): StoredSession | null {
 }
 
 export function clearSession(): void {
-  sessionStorage.removeItem(SESSION_KEY);
+  localStorage.removeItem(SESSION_KEY);
+}
+
+/** Call ``cb`` when another tab signs in, refreshes or signs out (the ``storage`` event); returns the unsubscribe function. */
+export function onSessionChange(cb: (s: StoredSession | null) => void): () => void {
+  const handler = (e: StorageEvent) => {
+    if (e.key === SESSION_KEY || e.key === null) cb(loadSession());
+  };
+  window.addEventListener("storage", handler);
+  return () => window.removeEventListener("storage", handler);
 }

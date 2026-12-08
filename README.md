@@ -49,9 +49,9 @@ In the code the workbench keeps its short name **robots-sim**: the `rs` command,
   baseline scored once, and sealed seeds for the final confirmation. The workbench installs into that AI Researcher as
   a **domain extension** (`integrations/autoresearch/`): each research project gets its own workbench user, the `rs`
   client and a skill, and every call it makes counts against the project's budget. Its demos
-  ([`integrations/demos`](integrations/demos/)) work on the same PickOrange task: one asks the agent to improve a VLA in
-  Isaac Sim, one to make a VLA trained in Isaac Sim work in MuJoCo, one to raise a Sprout humanoid's walking score from a fixed
-  training budget.
+  ([`integrations/demos`](integrations/demos/)): two on the PickOrange task (improve a VLA in Isaac Sim; make a VLA trained in Isaac Sim
+  work in MuJoCo) and three on a Sprout humanoid's walking score: tuning
+  settings under a fixed training budget, the same with every lever open (plugins), and the compliant policy within a current budget.
 
 Architecture and design decisions: [docs/design.md](docs/design.md).
 
@@ -625,6 +625,24 @@ finished job. It needs the RL image (`IMAGES=rl infrastructure/scripts/build_ima
 base), runs with internet access (Isaac Sim loads assets from NVIDIA) and needs `acceptLicence`. Check a deployment end
 to end with `python infrastructure/scripts/rl_training_test.py`; compare policies on the fleet with
 `run_compare.py --suite`. Design: [design.md §5.11](docs/design.md#511-reinforcement-learning-training-isaac-lab-on-sagemaker).
+
+**Sprout walking policies** (Fauna Robotics' humanoid, trained with [fauna-lab](https://github.com/Fauna-Robotics/fauna-lab)'s HIM and
+FIM PPO, pinned in the RL image): the recipes `fauna_sprout_walk` and `fauna_sprout_compliant_walk`, and `…_example` recipes that export
+and score Fauna's shipped policies. A job exports the policy as Fauna's deploy bundle, checks it and scores it on 64 seeded 20 s
+episodes (`tracking_score`, falls, peak current; flat and uneven ground) in a separate process, from the exported graph alone.
+A request can carry `trainWallMin` (cut the training at a wall-clock limit and export the newest checkpoint), `resumeFrom` (continue a
+finished job; `iterations` is the total), `initFrom` (continue a model or a shipped example; `iterations` is the extra count), `spot`,
+`video` (one clip of the policy walking), `hyperparameters` (reward and runner settings, an allowlist) and `component` (a plugin: code
+that adds an algorithm, a critic, rewards, a rollout engine or a whole pipeline to the trainer). From the command line:
+
+```bash
+rs train fauna_sprout_walk --model-name sprout_try --set iterations=700 --set numEnvs=4096 --set acceptLicence=true \
+   --hp agent.algorithm.lam=0.9 --component examples/components/sprout_ppo_kl --component-params '{"beta": 0.5}' \
+   --hp agent.algorithm.class_name=HIMPPOKL --set trainWallMin=75 --wait
+```
+
+Runs of a Sprout in the simulator are not available yet (the API refuses them with the reason); see [docs/extending.md](docs/extending.md#a-robot-whose-policy-is-a-deploy-bundle-the-sprout)
+and [design.md §5.15](docs/design.md). The autoresearch demos for it are in [`integrations/demos`](integrations/demos/).
 
 ## Results and artefacts
 

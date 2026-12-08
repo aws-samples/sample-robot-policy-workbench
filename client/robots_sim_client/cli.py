@@ -199,7 +199,9 @@ def cmd_train(c: Client, a: argparse.Namespace) -> int:
             print(f"{r.get('name', r.get('recipe')):<32} {r.get('kind', ''):<5} {r.get('displayName') or r.get('display_name') or ''}")
         return 0
     body = {"recipe": a.recipe, **({"dataset": a.dataset} if a.dataset else {}),
-            **({"component": c.component(a.component)} if a.component else {}),
+            **({"component": c.component(a.component, json.loads(a.component_params) if a.component_params else None)}
+               if a.component else {}),
+            **({"hyperparameters": _typed(a.hp)} if a.hp else {}),
             **({"modelName": a.model_name} if a.model_name else {}), **_typed(a.set)}
     t = c.start_training(**body)
     print(t["trainingId"], t.get("status"), _estimate(t))
@@ -366,6 +368,10 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--dataset")
     p.add_argument("--model-name")
     p.add_argument("--component", help="recipe 'component': the folder (kind recipe) whose train() runs the job")
+    p.add_argument("--component-params", help="the plugin's parameters, as JSON ('{\"beta\": 0.5}')")
+    p.add_argument("--hp", action="append", default=[],
+                   help="a training override K=V of a Sprout or Isaac Lab recipe (agent.algorithm.lam=0.9, "
+                        "env.rewards.foot_clearance.weight=2.0)")
     p.add_argument("--set", action="append", default=[], help="a request field K=V (steps=2000, instanceType=...)")
     p.add_argument("--wait", action="store_true")
     p.set_defaults(fn=cmd_train)

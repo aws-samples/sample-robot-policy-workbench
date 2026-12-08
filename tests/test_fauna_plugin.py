@@ -292,9 +292,14 @@ def test_the_toy_engine_collects_a_rollout_and_updates_once(monkeypatch):
 
     class Env:
         def step(self, actions):
-            return torch.ones(2, 4), torch.ones(2), torch.zeros(2), {"observations": {"critic": torch.ones(2, 6)}, "log": {"a": 1}}
+            self.n = getattr(self, "n", 0) + 1
+            dones = torch.tensor([1.0, 0.0]) if self.n == 2 else torch.zeros(2)       # env 0 finishes after two steps
+            return torch.ones(2, 4), torch.ones(2), dones, {"observations": {"critic": torch.ones(2, 6)}, "log": {"a": 1}}
+    from collections import deque
     runner = types.SimpleNamespace(alg=Alg(), env=Env(), num_steps_per_env=3, device="cpu",
-                                   obs_normalizer=torch.nn.Identity(), critic_obs_normalizer=torch.nn.Identity())
+                                   obs_normalizer=torch.nn.Identity(), critic_obs_normalizer=torch.nn.Identity(),
+                                   cur_reward_sum=torch.zeros(2), cur_episode_length=torch.zeros(2),
+                                   rewbuffer=deque(maxlen=100), lenbuffer=deque(maxlen=100))
     engine = rm.ROLLOUT_ENGINE_FACTORY(runner)
     ep_infos = []
     obs, critic_obs, _ = engine.collect(torch.zeros(2, 4), torch.zeros(2, 6), it=1, start_iter=0, ep_infos=ep_infos, hook=None)
@@ -302,6 +307,8 @@ def test_the_toy_engine_collects_a_rollout_and_updates_once(monkeypatch):
     assert engine.update() == {"value_function": 0.0}
     assert calls.count("act") == 3 and calls.count("step") == 3 and len(ep_infos) == 3
     assert ("returns", 6) in calls and ("update", 1, 1) in calls
+    assert list(runner.rewbuffer) == [2.0] and list(runner.lenbuffer) == [2.0]            # the finished episode's return and length
+    assert runner.cur_reward_sum.tolist() == [1.0, 3.0]                                    # env 0 restarted, env 1 is mid-episode
     assert (runner.alg.num_learning_epochs, runner.alg.num_mini_batches) == (5, 4)         # restored for the next iteration
     with engine.checkpoint_view():
         pass
@@ -384,3 +391,45 @@ def test_the_two_stage_example_runs_its_stages_in_order(tmp_path):
     assert fp.chosen_checkpoint(tmp_path / "logs").name == "model_10.pt"
     with pytest.raises(ValueError, match="first must be"):
         fn(ctx, {"first": 10})
+
+
+def test_a_plugin_sets_its_exporter_and_the_launcher_applies_it():
+    api = fp.PluginAPI(_runner(), log=lambda *_: None)
+    assert api.exporter is None
+    with pytest.raises(fp.PluginError):
+        api.set_exporter("not a class")
+    api.set_exporter(dict)
+    assert api.exporter is dict and api.registered[-1] == {"what": "exporter", "name": "dict"}
+
+
+def test_the_actor_layernorm_example_registers_a_critic_class_and_an_exporter(monkeypatch):
+    torch = pytest.importorskip("torch")
+    nn = torch.nn
+    built = {}
+
+    class HIMActorCritic(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.n_actor_obs, self.num_actions = 10, 4
+            self.cfg = types.SimpleNamespace(actor=types.SimpleNamespace(mlp_hidden_dims=[8, 8], activation_fn="elu"))
+            self.actor = nn.Linear(10, 4)
+
+    class HIMPolicyWrapper:
+        pass
+
+    def build_mlp(i, hidden, act, out, layer_norm=False):
+        built["layer_norm"] = layer_norm
+        layers, last = [], i
+        for h in hidden:
+            layers += [nn.Linear(last, h)] + ([nn.LayerNorm(h)] if layer_norm else []) + [act]
+            last = h
+        return nn.Sequential(*layers, nn.Linear(last, out))
+    _fake_fauna(monkeypatch, torch, **{"fauna_lab.rl.him.him_actor_critic": {"HIMActorCritic": HIMActorCritic},
+                                       "fauna_lab.rl.inference.him": {"HIMPolicyWrapper": HIMPolicyWrapper},
+                                       "fauna_lab.rl.utils": {"build_mlp": build_mlp, "get_activation": lambda n: nn.ELU()}})
+    rm = _runner()
+    api = fp.PluginAPI(rm, log=lambda *_: None)
+    fp.load_plugin(ROOT / "examples" / "components" / "sprout_actor_layernorm", "sprout_actor_layernorm.plugin:register", {}, api)
+    actor = rm.ACTOR_CRITICS["HIMActorCriticActorLN"]().actor
+    assert built["layer_norm"] is True and sum(isinstance(m, nn.LayerNorm) for m in actor.modules()) == 2
+    assert issubclass(api.exporter, HIMPolicyWrapper) and api.exporter is not HIMPolicyWrapper

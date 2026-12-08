@@ -21,6 +21,9 @@ def register(api, params):
             r = self.runner
             alg = r.alg
             infos = {}
+            # the runner's logging reads these attributes (``learn`` only aliases them): an engine that does not fill them logs no mean
+            # reward, and the platform's smoke gate refuses a job without one
+            done_masks, done_rewards, done_lengths = [], [], []
             for step in range(r.num_steps_per_env):
                 actions = alg.act(obs, critic_obs)
                 obs, rewards, dones, infos = r.env.step(actions)
@@ -28,13 +31,27 @@ def register(api, params):
                 observations = infos["observations"]
                 critic_obs = r.critic_obs_normalizer(observations["critic"]) if "critic" in observations else obs
                 obs, critic_obs = obs.to(r.device), critic_obs.to(r.device)
-                alg.process_env_step(rewards.to(r.device), dones.to(r.device), infos)
+                rewards, dones = rewards.to(r.device), dones.to(r.device)
+                alg.process_env_step(rewards, dones, infos)
+                r.cur_reward_sum += rewards
+                r.cur_episode_length += 1
+                mask = dones > 0
+                done_masks.append(mask)
+                done_rewards.append(r.cur_reward_sum.clone())
+                done_lengths.append(r.cur_episode_length.clone())
+                r.cur_reward_sum[mask] = 0.0
+                r.cur_episode_length[mask] = 0.0
                 if "episode" in infos:
                     ep_infos.append(infos["episode"])
                 elif "log" in infos:
                     ep_infos.append(infos["log"])
                 if hook is not None and it > start_iter:
                     hook.on_step(r, it, step, dones)
+            if done_masks:
+                import torch
+                masks = torch.stack(done_masks)
+                r.rewbuffer.extend(torch.stack(done_rewards)[masks].cpu().numpy().tolist())
+                r.lenbuffer.extend(torch.stack(done_lengths)[masks].cpu().numpy().tolist())
             self.last_critic_obs = critic_obs
             return obs, critic_obs, infos
 

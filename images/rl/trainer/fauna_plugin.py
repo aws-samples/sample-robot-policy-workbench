@@ -11,6 +11,7 @@ A plugin is a pushed component (``kind: recipe``, ``engine: fauna_lab``; contrac
         api.set_rollout_engine(factory)                         # a replacement rollout, return and update loop
         api.set_training_hook(factory)                          # per-iteration hooks (curricula, schedules)
         api.set_symmetry_manager(cls)                           # mirror flips for new observation terms
+        api.set_exporter(cls)                                   # the PolicyWrapper that exports an actor of a new structure
         api.patch_env_cfg(lambda cfg: ...)                      # change the built environment cfg: reward, observation,
                                                                 # event and curriculum terms
 
@@ -41,6 +42,7 @@ class PluginAPI:
         self._rm = runner_module
         self._log = log
         self.env_patches: list[Callable[[Any], None]] = []
+        self.exporter: type | None = None
         self.registered: list[dict[str, str]] = []
 
     def _note(self, what: str, name: str) -> None:
@@ -78,6 +80,14 @@ class PluginAPI:
     def set_training_hook(self, factory: Callable[[Any], Any]) -> None:
         self._rm.TRAINING_HOOK_FACTORY = factory
         self._note("training hook", getattr(factory, "__name__", "factory"))
+
+    def set_exporter(self, cls: type) -> None:
+        """The class that exports the actor as the bundle graph (a ``PolicyWrapper`` subclass: it also implements the motor envelope
+        and the current limit). Needed when an actor-critic registered here changes what the wrapper reads from the actor."""
+        if not isinstance(cls, type):
+            raise PluginError("set_exporter: a class (a PolicyWrapper subclass)")
+        self.exporter = cls
+        self._note("exporter", cls.__name__)
 
     def set_symmetry_manager(self, cls: type) -> None:
         self._rm.SYMMETRY_MANAGER_CLASS = cls

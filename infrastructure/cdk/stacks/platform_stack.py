@@ -92,7 +92,8 @@ class PlatformStack(Stack):
             "WebClient",
             auth_flows=cognito.AuthFlow(user_password=True, user_srp=True),
             prevent_user_existence_errors=True, generate_secret=False,
-            id_token_validity=Duration.hours(1), access_token_validity=Duration.hours(1), refresh_token_validity=Duration.hours(12),
+            id_token_validity=Duration.hours(1), access_token_validity=Duration.hours(1),
+            refresh_token_validity=Duration.days(30),      # the app keeps the session in localStorage and renews it until this expires
         )
 
         # automated clients (an AI Researcher's user): may cancel, retry or delete only what they created (api/app.py)

@@ -1,6 +1,6 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { setTokenProvider } from "../api/client";
-import { clearSession, completeNewPassword, loadSession, refresh, signIn as cognitoSignIn, type StoredSession } from "./cognito";
+import { clearSession, completeNewPassword, loadSession, onSessionChange, refresh, signIn as cognitoSignIn, type StoredSession } from "./cognito";
 
 export interface AuthContextValue {
   email: string | null;
@@ -51,6 +51,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     return true;
   });
+
+  // another tab signed in, signed out or refreshed the tokens: follow it (a refresh token that rotated there must not be reused here)
+  useEffect(() => onSessionChange((s) => { sessionRef.current = s; setSession(s); }), []);
 
   const signIn = useCallback(async (email: string, password: string) => {
     setLoading(true);

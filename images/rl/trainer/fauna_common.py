@@ -45,6 +45,11 @@ def launcher_class(base: type, agent_overrides: dict[str, Any], plugin: Any) -> 
             if agent_overrides:
                 apply_overrides(self._agent_cfg, agent_overrides)
                 print(f"[fauna] runner overrides applied: {json.dumps(agent_overrides, sort_keys=True)}", flush=True)
+            if plugin is not None and plugin.exporter is not None:
+                from fauna_lab.rl.inference.policy_wrapper import PolicyWrapper
+                if not issubclass(plugin.exporter, PolicyWrapper):
+                    raise TypeError(f"the plugin's exporter {plugin.exporter.__name__} is not a PolicyWrapper subclass")
+                self._agent_cfg.exporter = plugin.exporter
 
     return _Launcher
 

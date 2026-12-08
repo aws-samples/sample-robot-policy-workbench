@@ -596,3 +596,29 @@ def test_shared_run_parameters_reach_both_sides_and_the_hash(tmp_path):
         d.mkdir()
         (d / "experiment.yaml").write_text(t)
     assert experiment_hash(load_spec(a), "development") != experiment_hash(load_spec(b), "development")
+
+
+def test_train_takes_a_plugin_with_parameters_and_overrides(capsys):
+    import robots_sim_client.cli as cli
+    from robots_sim_client.cli import main
+    calls = []
+
+    def transport(method, path, body=None):
+        calls.append((method, path, body))
+        return 202, {"trainingId": "t9", "status": "queued"}
+
+    orig = cli.Client
+
+    class Client(orig):
+        def component(self, source, params=None):
+            return {"bundle": "b" * 32, "git": {}, **({"params": params} if params else {})}
+    cli.Client = lambda *a, **k: Client(transport=transport)
+    try:
+        assert main(["train", "fauna_sprout_walk", "--model-name", "m1", "--component", "components/sprout_ppo_kl",
+                     "--component-params", '{"beta": 0.5}', "--hp", "agent.algorithm.class_name=HIMPPOKL",
+                     "--hp", "agent.algorithm.lam=0.9", "--set", "iterations=150", "--set", "video=true"]) == 0
+    finally:
+        cli.Client = orig
+    assert calls[0][2] == {"recipe": "fauna_sprout_walk", "component": {"bundle": "b" * 32, "git": {}, "params": {"beta": 0.5}},
+                           "hyperparameters": {"agent.algorithm.class_name": "HIMPPOKL", "agent.algorithm.lam": 0.9},
+                           "modelName": "m1", "iterations": 150, "video": True}

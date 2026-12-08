@@ -135,6 +135,16 @@ def check_fauna_bundle(d: Path) -> dict:
     return out
 
 
+SAVE_EVERY = 25
+
+
+def with_checkpoint_interval(agent_ov: dict) -> dict:
+    """The runner overrides plus a checkpoint every ``SAVE_EVERY`` iterations (fauna-lab's default is 100). A training that the
+    wall-clock limit cuts, or that Spot interrupts, keeps what it learned up to the last checkpoint: at 100 a cut before iteration
+    100 exported the untrained policy. The candidate's own ``save_interval`` is kept."""
+    return {"save_interval": SAVE_EVERY, **agent_ov}
+
+
 def resume_config(cfg: dict, checkpoint: Path) -> dict:
     """``cfg`` with fauna-lab's own resume switched on from ``checkpoint`` (its runner restores the weights, the optimizer and
     the iteration counter, and the curriculum state)."""
@@ -146,6 +156,45 @@ def resume_config(cfg: dict, checkpoint: Path) -> dict:
 def iterations_left(total: int, done: int) -> int:
     """How many more iterations a run resumed at checkpoint ``done`` trains to reach ``total`` (at least one)."""
     return max(1, total - done - 1)
+
+
+def record_video(h: dict, summary: dict, ck: Path, cfg_path: Path, work: Path, py: list[str]) -> None:
+    """One clip of the policy walking, rendered by fauna-lab's own ``run.py`` (its ``inference_video`` recorder) from the checkpoint:
+    ``media/clips/walk.mp4``, listed in ``summary["media"]``. Never fails the job: what goes wrong is listed in the media's errors.
+    Not for a job with a plugin (``run.py`` does not load it)."""
+    import yaml
+
+    errors: list[str] = []
+    media = {"videos": {}, "reel": [], "errors": errors, "reference": None}
+    summary["media"] = media
+    if h.get("component_s3"):
+        errors.append("no video for a training with a plugin: fauna-lab's run.py does not load it")
+        return
+    length = int(h.get("video_length") or 500)
+    raw = work / "media" / "raw"
+    clips = work / "media" / "clips"
+    raw.mkdir(parents=True, exist_ok=True)
+    clips.mkdir(parents=True, exist_ok=True)
+    cfg = yaml.safe_load(cfg_path.read_text())
+    cfg["inference_video"] = {**(cfg.get("inference_video") or {}), "enabled": True, "length": length, "interval": 0,
+                              "folder": str(raw), "name_prefix": "walk"}
+    vcfg = work / "video_config.yaml"
+    vcfg.write_text(yaml.safe_dump(cfg, sort_keys=False))
+    base.phase(f"video: {length} control steps from {ck.name}")
+    cmd = py + [str(FAUNA / "scripts" / "run.py"), "--config", str(vcfg), "--load-model", str(ck), "--headless",
+                "--max-steps", str(length + 20)]
+    try:
+        rc = base.run(cmd, base.OUT / "video.log", timeout=1500, cwd=FAUNA)
+    except Exception as e:  # noqa: BLE001 - the job's result does not depend on the clip
+        errors.append(f"the video run failed: {e!r}")
+        return
+    summary["video_rc"] = rc
+    found = sorted(raw.glob("**/*.mp4"))
+    if rc != 0 or not found:
+        errors.append(f"no clip (run.py exited {rc}; see video.log)")
+        return
+    shutil.copy2(found[0], clips / "walk.mp4")
+    media["videos"]["final"] = "media/clips/walk.mp4"
 
 
 def _export_and_finish(h: dict, summary: dict, ck: Path, cfg_path: Path, work: Path, published: Path, py: list[str],
@@ -224,6 +273,8 @@ def _export_and_finish(h: dict, summary: dict, ck: Path, cfg_path: Path, work: P
                     summary["evaluation"]["newton_error"] = f"the Newton evaluation wrote nothing (exit {summary['eval_newton_rc']})"
         else:
             summary["evaluation_error"] = f"the evaluator wrote nothing (exit {summary['eval_rc']}; see evaluate.log)"
+    if ok and str(h.get("video", "false")).lower() == "true":
+        record_video(h, summary, ck, cfg_path, work, py)
     summary["finished"], summary["ok"] = time.time(), ok
     write_summary()
     base.phase(f"done: {'ok' if ok else 'FAILED'}")
@@ -257,6 +308,8 @@ def main() -> int:
         parent = publish_s3.rstrip("/").rsplit("/", 1)[0]
         try:
             base.upload_dir(logs_target, parent + "/logs/")
+            if (work / "media" / "clips").is_dir():
+                base.upload_dir(work / "media" / "clips", parent + "/media/clips/")
             base.upload_dir(published, publish_s3, last=("SUMMARY.json",))
         except Exception as e:  # noqa: BLE001
             print(f"[fauna_job] upload to {publish_s3} failed: {e!r}", flush=True)
@@ -305,6 +358,7 @@ def main() -> int:
     cfg_path = work / "config.yaml"
     cfg_path.write_text(yaml.safe_dump(cfg, sort_keys=False))
     env_ov, agent_ov = split_overrides([o for o in str(h.get("overrides") or "").split() if o])
+    agent_ov = with_checkpoint_interval(agent_ov)
     summary["overrides"] = {"env": env_ov, "agent": agent_ov}
     pargs = plugin_args(h, work, agent_ov)
     if h.get("component_s3"):

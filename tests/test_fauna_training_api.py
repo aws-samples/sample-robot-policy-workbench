@@ -275,3 +275,56 @@ def test_a_spot_training_syncs_its_checkpoints_and_resumes_from_its_own(renv):
     first = _finished(renv, modelName="sprout_first")
     both = call(app, "POST", "/v1/trainings", {**REQ, "modelName": "sprout_sp2", "iterations": 500, "spot": True, "resumeFrom": first})
     assert both[0] == 400
+
+
+def test_a_clip_is_asked_for_by_the_request_and_always_for_an_example(renv):
+    app, store, sm = renv
+    assert call(app, "POST", "/v1/trainings", {**REQ, "video": "yes"})[0] == 400
+    assert call(app, "POST", "/v1/trainings", {"recipe": "isaaclab_cartpole", "modelName": "cart_v", "acceptLicence": True,
+                                                "video": True})[0] == 400                     # the other recipes record their own reel
+    code, t = call(app, "POST", "/v1/trainings", {**REQ, "modelName": "sprout_clip", "video": True})
+    assert code == 202, t
+    tid = t["trainingId"]
+    assert "video" not in sm.jobs[job_name(tid, "smoke")]["spec"]["HyperParameters"]          # the smoke stage records nothing
+    _publish(sm, tid, "smoke", {**GOOD, "bundle_check": {"ok": True}})
+    trainings.on_job_event(store, sm, sm.finish(job_name(tid, "smoke")))
+    assert sm.jobs[job_name(tid, "train")]["spec"]["HyperParameters"]["video"] == "true"
+    code, ex = call(app, "POST", "/v1/trainings", EXAMPLE)
+    assert code == 202 and sm.jobs[job_name(ex["trainingId"], "train")]["spec"]["HyperParameters"]["video"] == "true"
+    code, plain = call(app, "POST", "/v1/trainings", {**REQ, "modelName": "sprout_plain"})
+    _publish(sm, plain["trainingId"], "smoke", {**GOOD, "bundle_check": {"ok": True}})
+    trainings.on_job_event(store, sm, sm.finish(job_name(plain["trainingId"], "smoke")))
+    assert "video" not in sm.jobs[job_name(plain["trainingId"], "train")]["spec"]["HyperParameters"]
+
+
+def test_the_video_step_lists_its_clip_or_why_there_is_none(tmp_path, monkeypatch):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "images" / "rl" / "trainer"))
+    import fauna_job
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text("inference:\n  num_envs: 1\n")
+    calls = []
+
+    def run(cmd, log, **kw):
+        calls.append(cmd)
+        folder = Path(yaml.safe_load((tmp_path / "video_config.yaml").read_text())["inference_video"]["folder"])
+        (folder / "sub").mkdir(parents=True, exist_ok=True)
+        (folder / "sub" / "walk-step-0.mp4").write_bytes(b"mp4")
+        return 0
+    monkeypatch.setattr(fauna_job.base, "run", run)
+    monkeypatch.setattr(fauna_job.base, "OUT", tmp_path)
+    summary: dict = {}
+    fauna_job.record_video({"video_length": "100"}, summary, Path("/w/model_5.pt"), cfg, tmp_path, ["isaaclab.sh", "-p"])
+    assert summary["media"]["videos"] == {"final": "media/clips/walk.mp4"} and (tmp_path / "media/clips/walk.mp4").read_bytes() == b"mp4"
+    assert "--max-steps" in calls[0] and "120" in calls[0] and "--headless" in calls[0]
+    vcfg = yaml.safe_load((tmp_path / "video_config.yaml").read_text())
+    assert vcfg["inference_video"]["enabled"] and vcfg["inference_video"]["length"] == 100 and vcfg["inference"] == {"num_envs": 1}
+    plugin: dict = {}
+    fauna_job.record_video({"component_s3": "s3://b/x/"}, plugin, Path("/w/model_5.pt"), cfg, tmp_path, [])
+    assert plugin["media"]["videos"] == {} and "plugin" in plugin["media"]["errors"][0] and len(calls) == 1
+
+
+def test_the_job_checkpoints_often_enough_for_a_wall_clock_cut_to_keep_progress():
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "images" / "rl" / "trainer"))
+    import fauna_job
+    assert fauna_job.with_checkpoint_interval({"algorithm.lam": 0.9}) == {"save_interval": 25, "algorithm.lam": 0.9}
+    assert fauna_job.with_checkpoint_interval({"save_interval": 50})["save_interval"] == 50      # the candidate's choice stands
