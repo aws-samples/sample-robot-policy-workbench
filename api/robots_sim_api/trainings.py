@@ -612,6 +612,13 @@ def _model_name(store: RunStore, payload: dict[str, Any]) -> str:
     return name
 
 
+def _capped_hours(hours: float | None, wall_min: int | None) -> float | None:
+    """The estimate of an RL job, at most the wall-clock limit (plus the 20 minutes of start-up and export) when it has one."""
+    if hours is None or not wall_min:
+        return hours
+    return min(hours, round((wall_min * 60 + 20 * 60) / 3600, 2))
+
+
 def _validate_rl(store: RunStore, backend: TrainingBackend, recipe: str, payload: dict[str, Any]) -> dict[str, Any]:
     r = RL_RECIPES[recipe]
     name = _model_name(store, payload)
@@ -651,6 +658,11 @@ def _validate_rl(store: RunStore, backend: TrainingBackend, recipe: str, payload
         if src.get("iterations") and iterations <= int(src["iterations"]):
             raise ApiError(400, f"'iterations' is the total after resuming: more than the {src['iterations']} "
                                 f"{src['trainingId']} already trained")
+    wall = payload.get("trainWallMin")
+    if wall is not None and (r.get("trainer") != "fauna_lab" or r.get("import_checkpoint") or isinstance(wall, bool)
+                             or not isinstance(wall, int) or not 5 <= wall <= 720):
+        raise ApiError(400, "'trainWallMin' (a Sprout training only) is an integer number of minutes in [5, 720]: the "
+                            "training is cut at that wall-clock time and its newest checkpoint is exported")
     if r.get("trainer") == "fauna_lab" and (spot or payload.get("resumeFrom")):
         raise ApiError(400, "Sprout (fauna-lab) trainings run on-demand and do not resume yet: drop 'spot' and 'resumeFrom'")
     smoke = payload.get("smoke", True)
@@ -688,14 +700,14 @@ def _validate_rl(store: RunStore, backend: TrainingBackend, recipe: str, payload
             **({"recordEpisodes": rec_eps} if rec_eps else {}),
             **({"randomisation": float(level)} if level else {}),
             **({"armAction": arm} if arm else {}),
-            **({"component": plugin} if plugin else {}),
+            **({"component": plugin} if plugin else {}), **({"trainWallMin": wall} if wall else {}),
             "recipe": recipe, "kind": "rl", "overrides": overrides, "numGpus": gpus(instance), "policyType": r["policy_type"], "datasetId": None, "datasetName": None,
             "robot": r["robot"], "controlStacks": [], "modelName": name, "task": r["task"],
             "displayName": str(payload.get("displayName") or name)[:120], "iterations": iterations, "steps": iterations,
             "numEnvs": envs, "seed": seed, "instanceType": instance, "spot": spot, "smoke": smoke,
             **({"resumeFrom": resume} if resume else {}),
             "acceptLicence": True, "licenceClass": r["licence"]["class"],
-            "estimatedHours": rl_estimate_hours(recipe, instance, iterations),
+            "estimatedHours": _capped_hours(rl_estimate_hours(recipe, instance, iterations), wall),
             **({"expertDatasetId": time.strftime("%Y%m%d-%H%M%S-", time.gmtime()) + uuid.uuid4().hex[:6]}
                if r.get("record") else {})}
 
@@ -733,12 +745,16 @@ def _rl_hps(t: dict[str, Any], *, smoke: bool, publish_s3: str, bucket: str = ""
         hp.update(trainer="fauna_lab", fauna_config=r["fauna_config"], parity="false", strict_bundle="false", media="false")
         if r.get("import_checkpoint"):
             hp["import_checkpoint"] = r["import_checkpoint"]
+        if t.get("trainWallMin") and not smoke:
+            hp["train_wall_s"] = int(t["trainWallMin"]) * 60
         if t.get("component"):
             c = t["component"]
             hp.update(component_s3=f"s3://{bucket}/sources/{c['bundle']}/", component_register=c.get("register") or "",
                       component_params=json.dumps(c.get("params") or {}, separators=(",", ":")))
         # the velocity-tracking evaluation of the exported bundle (fauna_evaluate.py); the harness is fixed in the image
         hp.update(eval_episodes=8 if smoke else (r.get("eval") or {}).get("episodes", 0), eval_seed=4242, eval_terrain="flat")
+        if not smoke:
+            hp["eval_extra_terrains"] = "uneven"          # the same 64 episodes on fauna-lab's uneven training terrain
         if r.get("import_checkpoint"):
             hp["eval_newton"] = "true"        # the examples are scored in Newton too: a second opinion on the physics engine
         return {k: str(v) for k, v in hp.items() if k not in ("presets", "rl_library")}

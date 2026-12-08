@@ -53,7 +53,7 @@ TRAINING_KEYS = {"recipe", "dataset", "initFrom", "steps", "batchSize", "dataset
                  "learningRate", "weightDecay", "imageAugmentation", "freezeVisionEncoder", "chunkSize", "seed"}
 # an RL training (no dataset): compute and the allowlisted overrides of the environment and of the runner
 RL_TRAINING_KEYS = {"recipe", "seed", "iterations", "numEnvs", "instanceType", "acceptLicence", "smoke", "overrides", "agent",
-                    "component", "componentParams"}   # component: a folder of the project (a plugin of fauna-lab's trainer)
+                    "component", "componentParams", "trainWallMin"}   # component: a folder of the project (a plugin of fauna-lab's trainer)
 INFRA_MARKERS = ("capacity", "insufficient", "resourcelimitexceeded", "throttl", "internal error", "internalservererror")
 
 
@@ -108,7 +108,7 @@ def _check_rl_training(t: dict[str, Any]) -> None:
         raise CandidateError("training.component must be a folder of the project (a plugin: component.yaml)")
     if t.get("componentParams") is not None and not (t.get("component") and isinstance(t["componentParams"], dict)):
         raise CandidateError("training.componentParams is a mapping, and needs training.component")
-    for key in ("iterations", "numEnvs", "seed"):
+    for key in ("iterations", "numEnvs", "seed", "trainWallMin"):
         v = t.get(key)
         if v is not None and (isinstance(v, bool) or not isinstance(v, int) or v < (0 if key == "seed" else 1)):
             raise CandidateError(f"training.{key} must be a positive integer")

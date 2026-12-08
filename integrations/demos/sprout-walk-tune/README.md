@@ -7,7 +7,7 @@ higher is better. The commands change every 5 s and two pushes hit every episode
 every policy. Scoring runs on the **exported ONNX policy**, through the robot's runtime contract.
 
 **The budget is fixed on purpose.** Every training is at most 700 iterations with 4096 environments (about one hour on one
-`ml.g7e.2xlarge`). Without a fixed budget the winning idea would be "train longer". The baseline, `sprout_walk_ref`, was
+`ml.g7e.2xlarge`) and at most 75 minutes of wall-clock time: the platform cuts a longer one and exports its newest checkpoint. Without a fixed budget the winning idea would be "train longer". The baseline, `sprout_walk_ref`, was
 trained under the same limits.
 
 ## What you can change

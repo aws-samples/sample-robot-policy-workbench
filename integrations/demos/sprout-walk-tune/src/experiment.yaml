@@ -11,6 +11,7 @@ metric: tracking_score
 limits:                            # the training budget that makes the comparison fair: about one hour on one GPU
   iterations: 700
   numEnvs: 4096
+  train_wall_min: 75               # the platform cuts a training here and exports its newest checkpoint
 constraints:                       # a candidate over these is invalid, with the reason
   peak_current_a: {max: 20}        # the robot's bus-current limit used by fauna-lab (max_total_current)
 budget:

@@ -1287,6 +1287,9 @@ flowchart LR
   `20261123-093852-4acebd`, 60 demonstrations from 63 attempts). The PPO action std stays scalar: with
   `std_type: log` four runs did not learn and ended on a NaN std.
 
+**Sprout recipes.** The Sprout's walking policies are RL recipes too (`trainer: fauna_lab`, §5.15): a job of this image that
+runs fauna-lab's trainers instead of Isaac Lab's `train.py` and registers a deploy bundle instead of a `policy.pt` bundle.
+
 ### 5.12 The control loop: strands-robots `Robot.run`
 
 Every learned-policy stack for an arm runs one loop, the one of the strands-robots library (`strands-robots` 0.6,
@@ -1522,6 +1525,11 @@ robots-sim provides:
   tools (the privileged expert, DART and DAgger, visual randomisation, `pick_one_orange`), the method settings, the
   metric's fields, exit codes 75 and 76, and that the harness's "training time budget" does not apply to robots-sim
   jobs.
+
+**The Sprout.** The extension's `engine: fauna` experiments (`client/robots_sim_client/experiment_train.py`, §5.15) are scored by a
+training job's evaluation rather than by a run of a control stack; the skill has a reference file for them
+(`skill/references/fauna.md`), and `integrations/demos/sprout-walk-tune` is the demo. The skill's engine-specific parts are one
+reference file per engine, so a project reads only its own.
 
 **The demos** `integrations/demos/` in this repository:  `so101-pickorange-isaac-sim` improves the checkpoint on Isaac Sim, where one evaluation takes 1-2 h. `so101-pickorange-mujoco` make the published SmolVLA PickOrange checkpoint, trained on Isaac Sim data, work in MuJoCo. It completed none of 20 episodes there (one orange reached the
 plate once). The read-only harness scores `items_placed` over 30 seeded episodes (seed 42) with

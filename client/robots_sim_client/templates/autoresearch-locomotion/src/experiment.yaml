@@ -1,0 +1,17 @@
+# READ-ONLY for the agent. One experiment: train candidate.yaml's block with fauna-lab on robots-sim and score the exported policy
+# on 64 seeded 20 s velocity-tracking episodes, against the baseline model scored by the same harness.
+name: {{name}}
+robot: sprout
+engine: fauna
+candidate: candidate.yaml
+baseline:
+  model: sprout_walk_ref           # train it once under the limits below: rs train fauna_sprout_walk --model-name sprout_walk_ref ...
+metric: tracking_score             # | fall_rate | rms_lin | rms_ang | peak_current_a (lower is better)
+limits:                            # the compute that makes the comparison fair
+  iterations: 700
+  numEnvs: 4096
+  train_wall_min: 75               # the platform cuts a training here and exports its newest checkpoint
+constraints:
+  peak_current_a: {max: 20}        # the robot's bus-current limit used by fauna-lab
+budget:
+  usd: 175

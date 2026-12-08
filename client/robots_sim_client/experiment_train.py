@@ -33,6 +33,7 @@ EXIT_OK, EXIT_CANDIDATE, EXIT_SPEC, EXIT_BUDGET, EXIT_INFRA, EXIT_TRAINING = 0, 
 TRAIN_METRICS = {"tracking_score": ("tracking_score", False), "fall_rate": ("fall_rate", True),
                  "rms_lin": ("rms_lin", True), "rms_ang": ("rms_ang", True), "peak_current_a": ("peak_current_a", True)}
 LIMIT_KEYS = ("iterations", "numEnvs")
+WALL_LIMIT = "train_wall_min"          # a limit of the experiment: the platform cuts a training at this many minutes
 PER_EPISODE = {"tracking_score": "tracking_score", "rms_lin": "rms_lin", "rms_ang": "rms_ang", "peak_current_a": "peak_current_a"}
 
 
@@ -55,17 +56,49 @@ def sign_test(a: list[float], b: list[float]) -> dict[str, Any]:
 
 
 def check_limits(spec: dict[str, Any], training: dict[str, Any] | None) -> str | None:
-    """Why a training block is over the experiment's limits, or None."""
+    """Why a training block (or the record of a training that produced a named model) is over the experiment's limits, or None.
+    A record without ``trainWallMin`` was not cut, so it is over any wall-clock limit."""
     if not training:
         return None
-    for k, cap in (spec.get("limits") or {}).items():
-        if k in LIMIT_KEYS and training.get(k) is not None and training[k] > cap:
-            return f"limits: training.{k} is {training[k]}, the experiment allows at most {cap}"
+    limits = spec.get("limits") or {}
+    for k in LIMIT_KEYS:
+        if k in limits and training.get(k) is not None and training[k] > limits[k]:
+            return f"limits: training.{k} is {training[k]}, the experiment allows at most {limits[k]}"
+    cap = limits.get(WALL_LIMIT)
+    if cap is not None and (training.get("trainWallMin") or 10 ** 9) > cap:
+        return f"limits: the training's wall-clock limit is {training.get('trainWallMin') or 'none'} min, the experiment allows at most {cap}"
     return None
 
 
+def with_wall_limit(spec: dict[str, Any], cand: dict[str, Any]) -> dict[str, Any]:
+    """The candidate with the experiment's wall-clock limit as its training's ``trainWallMin`` (so the platform enforces it)."""
+    cap = (spec.get("limits") or {}).get(WALL_LIMIT)
+    t = cand.get("training")
+    if cap is None or not t:
+        return cand
+    return {**cand, "training": {**t, "trainWallMin": t.get("trainWallMin") or cap}}
+
+
+def estimate_usd(training: dict[str, Any]) -> float | None:
+    """What a training block costs at most, from the recipe's measured speed and the instance price (None: unknown)."""
+    from robots_sim_contracts.pricing import hourly
+    from robots_sim_contracts.training import RL_RECIPES, rl_estimate_hours
+
+    r = RL_RECIPES.get(str(training.get("recipe")))
+    if not r:
+        return None
+    inst = training.get("instanceType") or (r["instance_types"] or [None])[0]
+    hours = rl_estimate_hours(training["recipe"], inst, int(training.get("iterations") or r["defaults"]["iterations"]))
+    wall = training.get("trainWallMin")
+    if hours is not None and wall:
+        hours = min(hours, (wall * 60 + 1200) / 3600)
+    price = hourly(inst)
+    return None if hours is None or price is None else round(hours * price, 2)
+
+
 def evaluation_of(client: Client, model: str) -> tuple[dict | None, str | None, str | None]:
-    """(evaluation ``ours`` + harness, training id, why not) of the newest finished training job that produced ``model``."""
+    """(evaluation ``ours`` + harness + the training record, training id, why not) of the newest finished training job that
+    produced ``model``."""
     try:
         items = (client.get("/v1/trainings") or {}).get("items") or []
     except RsError as e:
@@ -78,7 +111,7 @@ def evaluation_of(client: Client, model: str) -> tuple[dict | None, str | None, 
     ev = ((detail.get("media") or {}).get("evaluation")) or {}
     if not ev.get("ours"):
         return None, t["trainingId"], f"training {t['trainingId']} ({model}) has no evaluation"
-    return {"ours": ev["ours"], "harness": ev.get("harness"), "seed": ev.get("seed")}, t["trainingId"], None
+    return {"ours": ev["ours"], "harness": ev.get("harness"), "seed": ev.get("seed"), "record": detail}, t["trainingId"], None
 
 
 def run_training_experiment(spec: dict[str, Any], cand: dict[str, Any], client: Client, store, *, prepare, git: dict[str, Any],
@@ -97,8 +130,13 @@ def run_training_experiment(spec: dict[str, Any], cand: dict[str, Any], client: 
     ledger = store.read(f"{name}/ledger.json") or {"usd": 0.0, "experiments": 0}
     if budget.get("usd") is not None and ledger["usd"] >= budget["usd"]:
         return fail(EXIT_BUDGET, f"budget: {ledger['usd']:.2f} USD spent of {budget['usd']}")
+    cand = with_wall_limit(spec, cand)
     if why := check_limits(spec, cand.get("training")):
         return fail(EXIT_CANDIDATE, why)
+    est = estimate_usd(cand["training"]) if cand.get("training") else None
+    if est is not None and budget.get("usd") is not None and ledger["usd"] + est > budget["usd"]:
+        return fail(EXIT_BUDGET, f"budget: {ledger['usd']:.2f} USD spent and this training would cost up to {est:.2f}, "
+                                 f"of {budget['usd']}")
 
     prep = prepare(spec["_project"], spec, cand, client, store, log=log, poll_s=max(poll_s, 1.0), train_wait=train_wait)
     if prep.usd:
@@ -118,6 +156,8 @@ def run_training_experiment(spec: dict[str, Any], cand: dict[str, Any], client: 
     cev, ctid, why = evaluation_of(client, model)
     if why:
         return fail(EXIT_CANDIDATE, f"the candidate's evaluation is missing: {why}")
+    if not prep.training_id and (why := check_limits(spec, cev["record"])):      # a model named, not trained here
+        return fail(EXIT_CANDIDATE, f"the model {model!r} was not trained within the limits: {why}")
     bmodel = (spec.get("baseline") or {}).get("model")
     bev, btid, why = evaluation_of(client, bmodel) if bmodel else (None, None, "experiment.yaml: baseline.model is required")
     if why:
@@ -153,6 +193,7 @@ def run_training_experiment(spec: dict[str, Any], cand: dict[str, Any], client: 
         "baseline_ci95": (bo.get(field) or {}).get("ci95") if isinstance(bo.get(field), dict) else None,
         "paired": pair, "episodes": co.get("episodes"), "harness": cev["harness"], "model": model, "baseline_model": bmodel,
         "training_id": ctid, "baseline_training_id": btid, "cost_usd": round(ledger["usd"], 2),
+        **({"training_estimate_usd": est} if est is not None else {}),
         "wall_s": round(time.time() - started, 1), "commit": git["commit"], "dirty": git["dirty"], "project_spend": ledger,
         "engine": "fauna",
     }

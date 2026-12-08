@@ -9,8 +9,8 @@ search space): environment paths (``env.<path>``, applied to fauna-lab's env cfg
 own ``apply_overrides``) and runner paths (``agent.<path>``, applied to the runner cfg). Values may be numbers, integers,
 booleans, lists and enumerated strings, which the stock Isaac Lab allowlist (numbers only) could not hold.
 
-Defaults marked "placeholder" are not measured; ``iter_s`` is empty on purpose so that no cost or time estimate is made
-from a guess: the training speed is measured first.
+``iter_s`` is the measured training speed at 4096 environments on the RTX PRO 6000 of ``ml.g7e`` (5.1 s per iteration); the
+example recipes have none (they train nothing).
 """
 from __future__ import annotations
 
@@ -100,7 +100,7 @@ FAUNA_RECIPES: dict[str, dict[str, Any]] = {
         "policy_type": "fauna_bundle", "task": "Sprout-Walk-Env-v0",
         # placeholder defaults: the shipped example was trained for 20000 iterations at 4096 envs. Measure (WP0).
         "defaults": {"iterations": 3000, "num_envs": 4096, "seed": 42}, "smoke": {"iterations": 30, "num_envs": 256},
-        "steps_per_env": 100, "iter_s": {}, "min_gpu_memory_gb": 24, "licence": _EULA,
+        "steps_per_env": 100, "iter_s": {"RTX PRO 6000": 5.1}, "min_gpu_memory_gb": 24, "licence": _EULA,
         "video": {}, "reel": [], "reference": None, "eval": {"episodes": 64, "success": None},
         "instance_types": ["ml.g7e.2xlarge", "ml.g7e.4xlarge", "ml.g5.4xlarge"],
         "overrides": WALK_SPECS,
@@ -113,7 +113,7 @@ FAUNA_RECIPES: dict[str, dict[str, Any]] = {
                        "commanded velocity feeds the actor) under the robot's bus-current limits. The result is a deploy bundle.",
         "policy_type": "fauna_bundle", "task": "Sprout-Compliant-Walk-Env-v0",
         "defaults": {"iterations": 3000, "num_envs": 4096, "seed": 42}, "smoke": {"iterations": 30, "num_envs": 256},
-        "steps_per_env": 100, "iter_s": {}, "min_gpu_memory_gb": 24, "licence": _EULA,
+        "steps_per_env": 100, "iter_s": {"RTX PRO 6000": 5.1}, "min_gpu_memory_gb": 24, "licence": _EULA,
         "video": {}, "reel": [], "reference": None, "eval": {"episodes": 64, "success": None},
         "instance_types": ["ml.g7e.2xlarge", "ml.g7e.4xlarge", "ml.g5.4xlarge"],
         "overrides": COMPLIANT_SPECS,
@@ -133,7 +133,7 @@ for _src, _name, _cfg, _task, _ck in (
         "display_name": FAUNA_RECIPES[_src]["display_name"].replace("(fauna-lab,", "(Fauna's example policy,"),
         "description": "Exports the example policy that Fauna Robotics ships with fauna-lab (20000 iterations, CC BY 4.0) to "
                        "a deploy bundle and registers it as a model. Nothing is trained.",
-        "defaults": {"iterations": 20000, "num_envs": 16, "seed": 42}, "smoke": {"iterations": 1, "num_envs": 16},
+        "defaults": {"iterations": 20000, "num_envs": 16, "seed": 42}, "smoke": {"iterations": 1, "num_envs": 16}, "iter_s": {},
         "instance_types": ["ml.g5.4xlarge", "ml.g7e.2xlarge", "ml.g7e.4xlarge"], "fauna_config": _cfg, "fauna_task": _task}
 
 

@@ -65,6 +65,42 @@ def plugin_args(h: dict, work: Path, agent_ov: dict) -> list[str]:
     return out
 
 
+class ResourceSampler(threading.Thread):
+    """Peak GPU memory and utilisation (nvidia-smi) and host memory (/proc/meminfo) of the machine while the trainer runs,
+    sampled every ``every`` seconds: what a recipe's ``min_gpu_memory_gb`` and its instance types should be set from."""
+
+    def __init__(self, every: float = 15.0) -> None:
+        super().__init__(daemon=True)
+        self.every, self.stop_event = every, threading.Event()
+        self.peak = {"gpu_mem_mib": 0, "gpu_util_pct": 0, "host_mem_mib": 0}
+        self.total = {"gpu_mem_mib": None, "host_mem_mib": None}
+
+    def run(self) -> None:
+        import subprocess
+        while not self.stop_event.is_set():
+            try:
+                out = subprocess.run(["nvidia-smi", "--query-gpu=memory.used,memory.total,utilization.gpu",
+                                      "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=10).stdout
+                used, total, util = [float(x) for x in out.strip().splitlines()[0].split(",")]
+                self.peak["gpu_mem_mib"] = max(self.peak["gpu_mem_mib"], int(used))
+                self.peak["gpu_util_pct"] = max(self.peak["gpu_util_pct"], int(util))
+                self.total["gpu_mem_mib"] = int(total)
+                mem = {l.split(":")[0]: int(l.split()[1]) for l in Path("/proc/meminfo").read_text().splitlines()}
+                self.peak["host_mem_mib"] = max(self.peak["host_mem_mib"], (mem["MemTotal"] - mem["MemAvailable"]) // 1024)
+                self.total["host_mem_mib"] = mem["MemTotal"] // 1024
+            except Exception:  # noqa: BLE001 - a sampler never fails a job
+                pass
+            self.stop_event.wait(self.every)
+
+    def result(self) -> dict:
+        self.stop_event.set()
+        return {"peak": self.peak, "total": self.total}
+
+
+def _dir_mib(p: Path) -> int:
+    return int(sum(f.stat().st_size for f in p.rglob("*") if f.is_file()) / 2 ** 20) if p.exists() else 0
+
+
 def _sha(p: Path) -> str:
     h = hashlib.sha256()
     with p.open("rb") as f:
@@ -139,6 +175,20 @@ def _export_and_finish(h: dict, summary: dict, ck: Path, cfg_path: Path, work: P
                                               "rms_lin": full["rms_lin"], "rms_ang": full["rms_ang"],
                                               "peak_current_a": full["peak_current_a"], "action_rate": full["action_rate"],
                                               "per_episode": full["per_episode"]}}
+            for terrain in [t for t in str(h.get("eval_extra_terrains") or "").split(",") if t]:
+                # the same episodes on another of fauna-lab's terrains: how far the policy's score travels
+                tout = work / f"evaluation_{terrain}.json"
+                tev = list(ev[:-len(["--headless", *pargs])])
+                tev[tev.index("--terrain") + 1] = terrain
+                tev[tev.index("--out") + 1] = str(tout)
+                tev += ["--headless", *pargs]
+                rc2 = base.run(tev, base.OUT / f"evaluate_{terrain}.log", timeout=3000, cwd=FAUNA)
+                if tout.is_file():
+                    tfull = json.loads(tout.read_text())
+                    summary["evaluation"].setdefault("terrains", {})[terrain] = {
+                        k: tfull[k] for k in ("episodes", "tracking_score", "fall_rate", "rms_lin", "rms_ang", "peak_current_a")}
+                else:
+                    summary["evaluation"].setdefault("terrain_errors", {})[terrain] = f"the evaluator wrote nothing (exit {rc2})"
             if str(h.get("eval_newton", "")).lower() == "true":
                 # a second opinion: the same episodes in Newton (MuJoCo-Warp), fauna-lab's other physics backend. A failure
                 # here is recorded, not fatal: the bundle was scored by the primary evaluation
@@ -207,7 +257,11 @@ def main() -> int:
     import yaml
 
     cfg = yaml.safe_load((FAUNA / cfg_rel).read_text())
-    cfg["training"]["seed"] = int(h.get("seed") or cfg["training"].get("seed") or 42)
+    seed = int(h.get("seed") or cfg["training"].get("seed") or 42)
+    # both: ``training.seed`` seeds Python, NumPy and torch, but Isaac Lab re-seeds when it builds the environment from
+    # ``environment.seed`` (fixed at 42 in the shipped configs), so a seed set only in ``training`` changed nothing
+    cfg["training"]["seed"] = seed
+    cfg.setdefault("environment", {})["seed"] = seed
     cfg_path = work / "config.yaml"
     cfg_path.write_text(yaml.safe_dump(cfg, sort_keys=False))
     env_ov, agent_ov = split_overrides([o for o in str(h.get("overrides") or "").split() if o])
@@ -246,8 +300,19 @@ def main() -> int:
     summary["train_cmd"] = train
     base.phase(f"training -> {iterations} iterations, {h.get('num_envs', 'default')} environments")
     t0 = time.time()
-    rc = base.run(train, base.OUT / "train.log", tap=RslRlParser(), cwd=FAUNA)
+    wall = int(h.get("train_wall_s") or 0)
+    sampler = ResourceSampler()
+    sampler.start()
+    rc = base.run(train, base.OUT / "train.log", tap=RslRlParser(), cwd=FAUNA, timeout=wall or None)
     summary["train_rc"], summary["train_wall_s"] = rc, round(time.time() - t0, 1)
+    summary["resources"] = {**sampler.result(), "logs_mib": _dir_mib(logs_target),
+                            "checkpoint_mib": max([int(c.stat().st_size / 2 ** 20 * 10) / 10 for c in logs_target.rglob("model_*.pt")] or [0]),
+                            "disk_free_gib": int(shutil.disk_usage("/opt/ml").free / 2 ** 30)}
+    if wall and summary["train_wall_s"] >= wall - 2:
+        # the platform's compute limit: cut from outside, the newest checkpoint (saved every 100 iterations) is exported
+        summary["train_cut_at_wall_clock_s"] = wall
+        base.phase(f"the training was cut at its wall-clock limit of {wall} s")
+        rc = summary["train_rc"] = 0
     if (base.OUT / "train.log").exists():
         summary["train"] = base.parse_train_log(base.OUT / "train.log")
     base.prune_once(logs_target, keep, None)

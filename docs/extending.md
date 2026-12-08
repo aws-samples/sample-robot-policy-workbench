@@ -634,6 +634,38 @@ To add another VLA:
 
 ---
 
+## A robot whose policy is a deploy bundle (the Sprout)
+
+A legged robot whose vendor trains its walking policy with its own tools, and ships it as a **bundle** (a graph, its settings and
+a contract that says which observations the robot computes), fits next to the Isaac Lab legged robots without a policy spec of
+Isaac Sim's. The Sprout (design §5.15) is the example; the pieces:
+
+1. **The robot package** (`packages/robots/sprout`): `sim.policy.runner: fauna_bundle` (instead of `spec: go2`),
+   `sim.policy.fauna.robot_generation` (what the bundles' `settings.json` names), `sim.policy.models.policy_types: [fauna_bundle]`,
+   and a `physics_dt` that the bundle's control step (0.02 s) is a whole number of. Until the simulator has an adapter for the
+   bundle, set `sim.policy.adapter_available: false`: the API refuses runs on the robot with a clear reason and the catalogue
+   still lists it with its models. The model files are `assets.yaml` entries pinned by commit and SHA-256
+   (`scripts/pin_fauna_assets.py` writes them from a checkout).
+2. **Models** are packages with `policy_type: fauna_bundle` and `weights: .` (the bundle's files beside `model.yaml`). The
+   validator loads them with the bundle runtime (`fauna_runtime.load_bundle`), which refuses a bundle the robot would refuse
+   (schema, 50 Hz, joint lists, inputs the robot does not compute, missing outputs, wrong hashes) and one a candidate could abuse
+   (operators outside the standard ONNX domains, weights stored outside the bundle folder). Models trained here are registered by
+   the training job, not published by hand.
+3. **Training** is an RL recipe with `trainer: <name>` (contracts `fauna_recipes.py`): the job in `images/rl/trainer` runs the
+   vendor's trainer from a checkout pinned in the image, exports the bundle, checks it, and scores it. The recipe's `overrides` are
+   an allowlist with a type and range per path; anything the candidate may change in the search is listed there and nothing else.
+4. **The evaluation** (`fauna_evaluate.py`) runs the **exported graph** through the bundle runtime in the vendor's own
+   environment, on episodes drawn from a seed, so every policy meets the same commands and pushes. A new robot of this kind needs
+   its own harness (what is commanded, what counts as tracking, what counts as a fall) written once and fixed in the image.
+5. **Experiments** with `engine: fauna` (`client/.../experiment_train.py`) score a candidate by its training job's evaluation
+   against a baseline model's, under `limits` (iterations, environments, wall-clock minutes) and `constraints` on the evaluation.
+6. **Plugins** (`kind: recipe`, `engine: fauna_lab` components) let a candidate add an algorithm, a critic, or changes to the
+   environment to the vendor's trainer without a fork (`fauna_plugin.py`); the bundle checks and the separate evaluation process
+   keep the result honest.
+
+What is not there yet: a simulator adapter that runs the bundle at 50 Hz with the actuator model the vendor trains with, so runs
+and suites on the robot are not available.
+
 ## External assets (assets.yaml)
 
 Large third-party files (robot USDs, scene archives) are not committed. A package lists them in `assets.yaml`:

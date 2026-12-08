@@ -1,0 +1,14 @@
+# MODIFIABLE. The training block that experiment.yaml scores: the baseline's configuration with another seed, so the first
+# experiment measures the noise of training plus evaluation.
+training:
+  recipe: fauna_sprout_walk
+  iterations: 700
+  numEnvs: 4096
+  seed: 43
+  acceptLicence: true
+  # overrides:                     # paths of the environment config (every reward term has a weight)
+  #   rewards.foot_clearance.weight: 2.0
+  # agent:                         # paths of the runner config
+  #   algorithm.lam: 0.95
+  # component: components/my_plugin      # a plugin of fauna-lab's trainer (kind recipe, engine fauna_lab)
+  # componentParams: {}

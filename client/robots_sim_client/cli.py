@@ -28,7 +28,9 @@ from .api import Client, RsError, parse_variant
 from .sources import is_source
 from .experiment import EXIT_SPEC, Store, default_store, run_experiment, write_metrics
 
-TEMPLATE = Path(__file__).parent / "templates" / "autoresearch"
+TEMPLATES = {"": Path(__file__).parent / "templates" / "autoresearch",
+             "locomotion": Path(__file__).parent / "templates" / "autoresearch-locomotion"}
+TEMPLATE = TEMPLATES[""]
 
 
 def _kv(items: list[str]) -> dict:
@@ -237,11 +239,13 @@ def cmd_new(_: Client | None, a: argparse.Namespace) -> int:
     if dest.exists() and any(dest.iterdir()):
         print(f"{dest} is not empty", file=sys.stderr)
         return EXIT_SPEC
-    for src in TEMPLATE.rglob("*"):
+    template = TEMPLATES[a.template]
+    for src in template.rglob("*"):
         if src.is_file() and "__pycache__" not in src.parts and src.suffix != ".pyc":
-            t = dest / src.relative_to(TEMPLATE)
+            t = dest / src.relative_to(template)
             t.parent.mkdir(parents=True, exist_ok=True)
             t.write_text(src.read_text().replace("{{name}}", dest.resolve().name))
+            t.chmod(src.stat().st_mode)
     print(f"created {dest}; edit experiment.yaml, then `git init && git add . && git commit` and run `rs experiment run {dest}`")
     return 0
 
@@ -374,6 +378,8 @@ def parser() -> argparse.ArgumentParser:
     p = sub.add_parser("new")
     p.add_argument("kind", choices=["autoresearch"])
     p.add_argument("folder")
+    p.add_argument("--template", choices=sorted(TEMPLATES), default="",
+                   help="locomotion: a Sprout walking-policy project (engine fauna); default: a component project")
     p.set_defaults(fn=cmd_new, offline=True)
     p = sub.add_parser("local", help="run a component against the seeded episodes in MuJoCo on this machine")
     p.add_argument("action", choices=["run"])

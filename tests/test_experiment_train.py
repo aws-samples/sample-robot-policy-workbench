@@ -40,6 +40,9 @@ class _Client:
         self.evals["trained_model"] = _ours(0.7)
         return {"trainingId": "t_new"}
 
+    def wait_for(self, fn, **kw):
+        raise TimeoutError("still running")
+
 
 class _Store:
     def __init__(self): self.d = {}
@@ -126,3 +129,51 @@ def test_bad_spec_is_an_error_of_the_project(tmp_path):
                                                              "baseline": {"controller": "c"}}))
     code, r = X.run_experiment(tmp_path, _Client({}), _Store(), poll_s=0)
     assert code == 2
+
+
+# ----------------------------------------------------------------------------- the compute limit
+
+def test_the_wall_clock_limit_goes_into_the_training_request(tmp_path):
+    proj = _project(tmp_path, {"training": {"recipe": "fauna_sprout_walk", "iterations": 100, "acceptLicence": True}},
+                    limits={"iterations": 1500, "train_wall_min": 60})
+    c = _Client({"ref": _ours(0.5)})
+    X.run_experiment(proj, c, _Store(), poll_s=0, train_wait=0)       # start it, look once, come back later (exit 76)
+    assert c.started and c.started[0]["trainWallMin"] == 60
+
+
+def test_a_candidate_cannot_ask_for_more_wall_clock_than_the_limit(tmp_path):
+    proj = _project(tmp_path, {"training": {"recipe": "fauna_sprout_walk", "iterations": 100, "trainWallMin": 120,
+                                            "acceptLicence": True}}, limits={"train_wall_min": 60})
+    c = _Client({"ref": _ours(0.5)})
+    code, r = X.run_experiment(proj, c, _Store(), poll_s=0)
+    assert code == 1 and "wall-clock" in r["notes"] and not c.started
+
+
+def test_the_estimate_comes_from_the_measured_speed_and_the_price_and_is_capped_by_the_wall_clock():
+    full = T.estimate_usd({"recipe": "fauna_sprout_walk", "iterations": 700})
+    cut = T.estimate_usd({"recipe": "fauna_sprout_walk", "iterations": 700, "trainWallMin": 30})
+    assert 8.0 < full < 10.0 and cut < full and cut == pytest.approx((30 * 60 + 1200) / 3600 * 7.3066375, abs=0.01)
+    assert T.estimate_usd({"recipe": "smolvla_base"}) is None
+
+
+def test_an_estimate_over_the_budget_stops_before_anything_starts(tmp_path):
+    proj = _project(tmp_path, {"training": {"recipe": "fauna_sprout_walk", "iterations": 700, "acceptLicence": True}},
+                    budget={"usd": 5})
+    c = _Client({"ref": _ours(0.5)})
+    code, r = X.run_experiment(proj, c, _Store(), poll_s=0)
+    assert code == 3 and "would cost up to" in r["notes"] and not c.started
+
+
+def test_a_named_model_must_have_been_trained_within_the_limits(tmp_path):
+    proj = _project(tmp_path, {"model": "cand"}, limits={"iterations": 700, "train_wall_min": 60})
+    c = _Client({"ref": _ours(0.5), "cand": _ours(0.9)})
+    orig = c.training
+
+    def training(tid):
+        d = orig(tid)
+        return {**d, "iterations": 20000, "numEnvs": 4096} if tid == "t_cand" else d
+    c.training = training
+    code, r = X.run_experiment(proj, c, _Store(), poll_s=0)
+    assert code == 1 and "not trained within the limits" in r["notes"]
+    c.training = lambda tid: {**orig(tid), "iterations": 700, "numEnvs": 4096, "trainWallMin": 60}
+    assert X.run_experiment(proj, c, _Store(), poll_s=0)[0] == 0

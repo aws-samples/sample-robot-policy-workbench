@@ -23,3 +23,8 @@ The three use one skill, `../autoresearch/skill/SKILL.md`, which reads the engin
 PickOrange is LeIsaac's task (LightwheelAI, Apache-2.0). The MuJoCo project uses it as robots-sim ports it to MuJoCo.
 The baseline checkpoint is `wsagi/SmolVLA-PickOrange` and the demonstrations are `LightwheelAI/leisaac-pick-orange`
 on the Hugging Face Hub (their licences as declared there). The harnesses are original code.
+
+The Sprout demos use [fauna-lab](https://github.com/Fauna-Robotics/fauna-lab) by Fauna Robotics (Apache-2.0) for training, export and
+the deploy-bundle format; the Sprout robot model and the example policies are CC BY 4.0 (Fauna Robotics). Each is fetched at a pinned
+commit and checked against its SHA-256; none is redistributed here. Isaac Sim and Isaac Lab are used under NVIDIA's terms. The
+harness (`fauna_evaluate.py`, the experiment code, the plugin mechanism) is original code.

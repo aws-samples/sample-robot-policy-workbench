@@ -739,7 +739,8 @@ def rl_result(summary: dict[str, Any]) -> dict[str, Any] | None:
     tr = summary.get("train") or {}
     if not tr:
         return None
-    return {"iterations": (tr.get("last_iteration") or [None, None])[1], "firstReward": tr.get("first_reward"),
+    return {"iterations": (tr.get("last_iteration") or [None, None])[1],
+            "iterationsDone": (tr.get("last_iteration") or [None, None])[0], "firstReward": tr.get("first_reward"),
             "lastReward": tr.get("last_reward"), "iterationS": tr.get("median_iteration_s"),
             "trainSeconds": summary.get("train_wall_s")}
 
@@ -800,7 +801,7 @@ def rl_model_doc(training: dict[str, Any], summary: dict[str, Any] | None, bundl
         "name": training["modelName"], "display_name": training.get("displayName") or training["modelName"],
         "description": ((f"{r['display_name']}: exported from the checkpoint Fauna Robotics ships with fauna-lab "
                          f"({r['imported_iterations']} iterations; job {training['trainingId']}).") if r.get("import_checkpoint") else
-                        f"{r['display_name']}: {training['iterations']} iterations, {training['numEnvs']} environments, "
+                        f"{r['display_name']}: {_iterations_text(training, res)}, {training['numEnvs']} environments, "
                         f"seed {training['seed']} (training job {training['trainingId']})."),
         "policy_type": r["policy_type"], "robots": [r["robot"]] if r["robot"] else [], "tasks": [],
         "source": {"training": training["trainingId"], "recipe": training["recipe"], "task": r["task"],
@@ -819,6 +820,14 @@ def rl_model_doc(training: dict[str, Any], summary: dict[str, Any] | None, bundl
                      "setting": "training reward and evaluation episodes in Isaac Lab (not a robots-sim episode verdict)",
                      "source": f"robots-sim training job {training['trainingId']}"},
     }
+
+
+def _iterations_text(training: dict[str, Any], res: dict[str, Any]) -> str:
+    """``700 iterations``, or ``612 of 700 iterations (cut at the wall-clock limit)`` when the platform cut the training."""
+    want, done = training["iterations"], res.get("iterationsDone")
+    if training.get("trainWallMin") and done is not None and done < want:
+        return f"{done} of {want} iterations (cut at the {training['trainWallMin']} min wall-clock limit)"
+    return f"{want} iterations"
 
 
 def _reported(res: dict[str, Any], ev: dict[str, Any]) -> str:

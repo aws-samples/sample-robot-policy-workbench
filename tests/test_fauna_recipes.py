@@ -15,7 +15,8 @@ def test_recipes_are_registered_as_rl_recipes_for_a_bundle_policy():
     for name, r in FAUNA_RECIPES.items():
         assert T.is_rl(name) and T.RL_RECIPES[name] is r
         assert r["policy_type"] == "fauna_bundle" and r["robot"] == "sprout" and r["trainer"] == "fauna_lab"
-        assert r["licence"]["requires_accept"] and r["iter_s"] == {}          # no estimate from an unmeasured speed
+        assert r["licence"]["requires_accept"]
+        assert bool(r["iter_s"]) == ("import_checkpoint" not in r)             # the speed is measured; an example trains nothing
         assert set(r["instance_types"]) <= set(T.INSTANCES)
         assert r["fauna_config"].startswith("configs/") and r["defaults"]["num_envs"] > 0
 
