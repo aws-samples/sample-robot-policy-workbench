@@ -297,30 +297,104 @@ def test_a_clip_is_asked_for_by_the_request_and_always_for_an_example(renv):
     assert "video" not in sm.jobs[job_name(plain["trainingId"], "train")]["spec"]["HyperParameters"]
 
 
-def test_the_video_step_lists_its_clip_or_why_there_is_none(tmp_path, monkeypatch):
+def _job_module(tmp_path, monkeypatch):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "images" / "rl" / "trainer"))
     import fauna_job
+    (tmp_path / "fauna" / "configs").mkdir(parents=True)
+    (tmp_path / "fauna" / "configs" / "walk.yaml").write_text("inference:\n  num_envs: 1\n")
+    monkeypatch.setattr(fauna_job, "FAUNA", tmp_path / "fauna")
+    monkeypatch.setattr(fauna_job.base, "OUT", tmp_path / "out")
+    monkeypatch.setattr(fauna_job.base, "WORK", tmp_path / "work")
+    monkeypatch.setattr(fauna_job.base, "LAB", tmp_path / "lab")
+    return fauna_job
+
+
+def _fake_run(calls, work, ok=True, moved=None, image_change=None):
+    def run(cmd, log, **kw):
+        calls.append(cmd)
+        if moved is not None:
+            (work / "video.log").write_text(f"[fauna_video] moved={moved:.2f} m in 520 control steps\n"
+                                            + (f"[fauna_video] image_change={image_change:.2f}\n" if image_change is not None else ""))
+        if ok:
+            folder = Path(yaml.safe_load((work / "video_config.yaml").read_text())["inference_video"]["folder"])
+            (folder / "sub").mkdir(parents=True, exist_ok=True)
+            (folder / "sub" / "walk-step-0.mp4").write_bytes(b"mp4")
+        return 0 if ok else 1
+    return run
+
+
+def test_the_video_step_lists_its_clip_or_why_there_is_none(tmp_path, monkeypatch):
+    fauna_job = _job_module(tmp_path, monkeypatch)
     cfg = tmp_path / "config.yaml"
     cfg.write_text("inference:\n  num_envs: 1\n")
     calls = []
-
-    def run(cmd, log, **kw):
-        calls.append(cmd)
-        folder = Path(yaml.safe_load((tmp_path / "video_config.yaml").read_text())["inference_video"]["folder"])
-        (folder / "sub").mkdir(parents=True, exist_ok=True)
-        (folder / "sub" / "walk-step-0.mp4").write_bytes(b"mp4")
-        return 0
-    monkeypatch.setattr(fauna_job.base, "run", run)
-    monkeypatch.setattr(fauna_job.base, "OUT", tmp_path)
+    monkeypatch.setattr(fauna_job.base, "run", _fake_run(calls, tmp_path))
     summary: dict = {}
-    fauna_job.record_video({"video_length": "100"}, summary, Path("/w/model_5.pt"), cfg, tmp_path, ["isaaclab.sh", "-p"])
+    pargs = ["--agent-overrides", "{}", "--component-dir", "/p", "--component-register", "m:register"]
+    fauna_job.record_video({"video_length": "100"}, summary, Path("/w/model_5.pt"), cfg, tmp_path, ["isaaclab.sh", "-p"], pargs)
     assert summary["media"]["videos"] == {"final": "media/clips/walk.mp4"} and (tmp_path / "media/clips/walk.mp4").read_bytes() == b"mp4"
-    assert "--max-steps" in calls[0] and "120" in calls[0] and "--headless" in calls[0]
+    cmd = calls[0]
+    assert cmd[2].endswith("fauna_video.py") and "--max-steps" in cmd and "120" in cmd and "--headless" in cmd
+    assert cmd[-6:] == pargs                                    # the plugin of the training is loaded, so its checkpoint loads
     vcfg = yaml.safe_load((tmp_path / "video_config.yaml").read_text())
-    assert vcfg["inference_video"]["enabled"] and vcfg["inference_video"]["length"] == 100 and vcfg["inference"] == {"num_envs": 1}
-    plugin: dict = {}
-    fauna_job.record_video({"component_s3": "s3://b/x/"}, plugin, Path("/w/model_5.pt"), cfg, tmp_path, [])
-    assert plugin["media"]["videos"] == {} and "plugin" in plugin["media"]["errors"][0] and len(calls) == 1
+    assert vcfg["inference_video"]["enabled"] and vcfg["inference_video"]["length"] == 100 and vcfg["inference"] == {"num_envs": 1, "device": "cuda:0"}
+    # the distance the robot walked is read from the log; a clip of a robot that stood still is flagged, not hidden
+    for name, dist in (("w1", 2.41), ("w2", 0.03)):
+        work = tmp_path / name
+        work.mkdir()
+        monkeypatch.setattr(fauna_job.base, "OUT", work)
+        monkeypatch.setattr(fauna_job.base, "run", _fake_run(calls, work, moved=dist))
+        out: dict = {}
+        fauna_job.record_video({}, out, Path("/w/model_5.pt"), cfg, work, ["isaaclab.sh", "-p"], [])
+        assert out["media"]["movedM"] == dist and out["media"]["videos"] == {"final": "media/clips/walk.mp4"}
+        assert (out["media"]["errors"] == []) == (dist > 1) and (dist > 1 or "standing still" in out["media"]["errors"][0])
+    monkeypatch.setattr(fauna_job.base, "OUT", tmp_path)
+    monkeypatch.setattr(fauna_job.base, "run", _fake_run(calls, tmp_path, ok=False))
+    failed: dict = {}
+    fauna_job.record_video({}, failed, Path("/w/model_5.pt"), cfg, tmp_path / "again", ["isaaclab.sh", "-p"], [])
+    assert failed["media"]["videos"] == {} and "no clip" in failed["media"]["errors"][0]
+
+
+def test_the_demo_job_renders_a_clip_for_a_finished_training_and_reports_it(tmp_path, monkeypatch):
+    fauna_job = _job_module(tmp_path, monkeypatch)
+    uploads, calls = [], []
+
+    def fetch(uri, dest):
+        (dest / "run").mkdir(parents=True, exist_ok=True)
+        (dest / "run" / "model_700.pt").write_bytes(b"pt")
+        return dest / "run" / "model_700.pt", 700
+    monkeypatch.setattr(fauna_job.base, "fetch_resume", fetch)
+    monkeypatch.setattr(fauna_job.base, "run", lambda cmd, log, **kw: _fake_run(calls, tmp_path / "work" / "fauna_sprout_walk")(cmd, log, **kw))
+    monkeypatch.setattr(fauna_job.base, "upload_dir",
+                        lambda src, uri, **kw: uploads.append((uri, sorted(p.name for p in Path(src).iterdir()))) or [])
+    h = {"demo": "true", "recipe": "fauna_sprout_walk", "fauna_config": "configs/walk.yaml", "overrides": 'agent.algorithm.class_name="HIMPPOKL"',
+         "checkpoint_s3": "s3://b/training/t/train/checkpoints/fauna_sprout_walk/logs/",
+         "media_s3": "s3://b/training/t/train/checkpoints/fauna_sprout_walk/media/",
+         "component_s3": "s3://b/sources/abc/", "component_register": "m:register"}
+    monkeypatch.setattr(fauna_job, "_fetch_component", lambda uri, dest: dest)
+    assert fauna_job.demo_main(h) == 0
+    assert calls and calls[0][2].endswith("fauna_video.py") and "model_700.pt" in " ".join(calls[0])
+    assert "--component-register" in calls[0] and '"algorithm.class_name"' in " ".join(calls[0])
+    assert uploads[0] == ("s3://b/training/t/train/checkpoints/fauna_sprout_walk/media/clips/", ["walk.mp4"])
+    assert uploads[1] == ("s3://b/training/t/train/checkpoints/fauna_sprout_walk/media/", ["demo.json"])
+
+    uploads.clear()
+    monkeypatch.setattr(fauna_job.base, "fetch_resume", lambda uri, dest: None)
+    assert fauna_job.demo_main(h) == 1                       # nothing to play: reported through demo.json, nothing else is uploaded
+    assert [u[1] for u in uploads] == [["demo.json"]]
+
+
+def test_the_demo_job_plays_the_checkout_checkpoint_of_a_shipped_example(tmp_path, monkeypatch):
+    fauna_job = _job_module(tmp_path, monkeypatch)
+    (tmp_path / "fauna" / "assets" / "checkpoints" / "walk").mkdir(parents=True)
+    (tmp_path / "fauna" / "assets" / "checkpoints" / "walk" / "model.pt").write_bytes(b"pt")
+    calls = []
+    monkeypatch.setattr(fauna_job.base, "run", lambda cmd, log, **kw: _fake_run(calls, tmp_path / "work" / "fauna_sprout_walk_example")(cmd, log, **kw))
+    monkeypatch.setattr(fauna_job.base, "upload_dir", lambda *a, **k: [])
+    h = {"demo": "true", "recipe": "fauna_sprout_walk_example", "fauna_config": "configs/walk.yaml",
+         "import_checkpoint": "assets/checkpoints/walk/model.pt", "media_s3": "s3://b/x/media/"}
+    assert fauna_job.demo_main(h) == 0 and str(tmp_path / "fauna" / "assets" / "checkpoints" / "walk" / "model.pt") in " ".join(calls[0])
+    assert fauna_job.demo_main({**h, "import_checkpoint": "../../etc/passwd"}) == 1       # only files of the checkout
 
 
 def test_the_job_checkpoints_often_enough_for_a_wall_clock_cut_to_keep_progress():
@@ -328,3 +402,223 @@ def test_the_job_checkpoints_often_enough_for_a_wall_clock_cut_to_keep_progress(
     import fauna_job
     assert fauna_job.with_checkpoint_interval({"algorithm.lam": 0.9}) == {"save_interval": 25, "algorithm.lam": 0.9}
     assert fauna_job.with_checkpoint_interval({"save_interval": 50})["save_interval"] == 50      # the candidate's choice stands
+
+
+# ----------------------------------------------------------------------------- the demo clip on demand
+
+def _demo_json(sm, tid, **body):
+    sm.objects[f"{checkpoint_prefix(tid, 'train')}fauna_sprout_walk/media/demo.json"] = {"ok": True, "video": "media/clips/walk.mp4",
+                                                                                            "errors": [], **body}
+
+
+def test_a_demo_is_recorded_for_a_finished_training_and_attached_to_it(renv):
+    app, store, sm = renv
+    tid = _finished(renv)
+    code, d = call(app, "POST", f"/v1/trainings/{tid}/demo", {})
+    assert code == 202, d
+    assert d["demo"]["status"] == "running" and d["status"] == "succeeded"                  # the training itself is untouched
+    spec = sm.jobs[job_name(tid, "demo")]["spec"]
+    hp = spec["HyperParameters"]
+    assert hp["demo"] == "true" and hp["trainer"] == "fauna_lab" and hp["stage"] == "demo"
+    assert hp["checkpoint_s3"].endswith(f"{checkpoint_prefix(tid, 'train')}fauna_sprout_walk/logs/")
+    assert hp["media_s3"].endswith(f"{checkpoint_prefix(tid, 'train')}fauna_sprout_walk/media/")
+    assert "resume_s3" not in hp and "video" not in hp
+    assert call(app, "POST", f"/v1/trainings/{tid}/demo", {})[0] == 409                      # one at a time
+    _demo_json(sm, tid, moved_m=2.41)
+    trainings.on_job_event(store, sm, sm.finish(job_name(tid, "demo")))
+    _, after = call(app, "GET", f"/v1/trainings/{tid}")
+    assert after["status"] == "succeeded" and after["demo"]["status"] == "succeeded" and after["demo"]["movedM"] == 2.41
+    assert after["media"]["videos"]["final"] == "media/clips/walk.mp4" and after["media"]["prefix"].endswith("fauna_sprout_walk/")
+    assert after["cost"]["stages"]["demo"]["billableSeconds"] == 100                         # the demo job's cost is in the training's
+    assert call(app, "POST", f"/v1/trainings/{tid}/demo", {})[0] == 409                      # it has a clip now
+    code, again = call(app, "POST", f"/v1/trainings/{tid}/demo", {"force": True})            # unless asked to record it again
+    assert code == 202 and again["demo"]["status"] == "running" and job_name(tid, "demo", 2) in sm.jobs
+    assert again["media"]["videos"]["final"] == "media/clips/walk.mp4"                      # the old clip stays until the new one is there
+
+
+def test_a_demo_that_fails_leaves_the_training_succeeded_and_can_be_retried(renv):
+    app, store, sm = renv
+    tid = _finished(renv)
+    assert call(app, "POST", f"/v1/trainings/{tid}/demo", {})[0] == 202
+    trainings.on_job_event(store, sm, sm.finish(job_name(tid, "demo"), status="Failed", FailureReason="CUDA out of memory"))
+    _, d = call(app, "GET", f"/v1/trainings/{tid}")
+    assert d["status"] == "succeeded" and d["demo"]["status"] == "failed" and "CUDA" in d["demo"]["failureReason"]
+    assert call(app, "POST", f"/v1/trainings/{tid}/demo", {})[0] == 202                      # again, under a new job name
+    assert job_name(tid, "demo", 2) in sm.jobs
+    _demo_json(sm, tid, ok=False, video=None, errors=["no clip (the video run exited 1; see video.log)"])
+    trainings.on_job_event(store, sm, sm.finish(job_name(tid, "demo", 2)))
+    _, d = call(app, "GET", f"/v1/trainings/{tid}")
+    assert d["demo"]["status"] == "failed" and "no clip" in d["demo"]["failureReason"] and not (d.get("media") or {}).get("videos", {}).get("final")
+
+
+def test_a_demo_is_refused_when_it_does_not_apply(renv):
+    app, store, sm = renv
+    code, t = call(app, "POST", "/v1/trainings", REQ)                     # still training: nothing to play yet
+    assert call(app, "POST", f"/v1/trainings/{t['trainingId']}/demo", {})[0] == 409
+    assert call(app, "POST", "/v1/trainings/20200101-000000-aaaaaa/demo", {})[0] == 404
+    code, cart = call(app, "POST", "/v1/trainings", {"recipe": "isaaclab_cartpole", "modelName": "cart_d", "acceptLicence": True})
+    assert code == 202
+    assert call(app, "POST", f"/v1/trainings/{cart['trainingId']}/demo", {})[0] == 400  # the other RL recipes record their own reel
+
+
+def test_a_demo_job_holds_an_instance_and_carries_the_trainings_plugin(renv):
+    app, store, sm = renv
+    sm.objects[f"sources/{BUNDLE}/_manifest.json"] = MANIFEST
+    body = {**REQ, "modelName": "sprout_plug_demo", "component": {"bundle": BUNDLE, "params": {"delta": 0.5}},
+            "hyperparameters": {"agent.algorithm.class_name": "HIMPPOHuber"}}
+    tid = _finished(renv, **{k: v for k, v in body.items() if k not in ("recipe", "acceptLicence")})
+    assert call(app, "POST", f"/v1/trainings/{tid}/demo", {})[0] == 202
+    hp = sm.jobs[job_name(tid, "demo")]["spec"]["HyperParameters"]
+    assert hp["component_s3"] == f"s3://data/sources/{BUNDLE}/" and "HIMPPOHuber" in hp["overrides"]     # so its checkpoint loads
+    inst = sm.jobs[job_name(tid, "demo")]["spec"]["ResourceConfig"]["InstanceType"]
+    assert inst in trainings._busy_types(store)                                          # another job cannot take its instance
+    assert inst not in trainings._busy_types(store, but=tid)
+
+
+def test_the_demo_commands_walk_forward_turn_and_step_sideways_within_the_evaluations_ranges():
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "images" / "rl" / "trainer"))
+    import fauna_common as fc
+    assert fc.demo_command(0) == (0.0, 0.0, 0.0)                                   # stands first
+    assert fc.demo_command(60) == (0.4, 0.0, 0.0)                                  # then walks forward (after 1 s)
+    assert fc.demo_command(int(4.5 * 50)) == (0.3, 0.0, 0.6)                       # walks and turns
+    assert fc.demo_command(int(7.5 * 50)) == (0.2, 0.25, 0.0)                      # steps sideways
+    assert fc.demo_command(499) == (0.4, 0.0, 0.0) and fc.demo_command(5000) == (0.4, 0.0, 0.0)
+    assert sum(sec for sec, _ in fc.DEMO_SCHEDULE) == 10.0                         # one 500-step clip
+    for _, (vx, vy, wz) in fc.DEMO_SCHEDULE:                                       # inside the evaluation's command ranges
+        assert abs(vx) <= 0.4 and abs(vy) <= 0.3 and abs(wz) <= 0.8
+
+
+def _pending(sm, name):
+    sm.jobs[name].update(TrainingJobStatus="InProgress", SecondaryStatus="Pending", BillableTimeInSeconds=0,
+                         SecondaryStatusTransitions=[{"StatusMessage": "Training job waiting for capacity"}])
+
+
+def test_a_demo_recorded_again_has_its_own_clock_and_is_not_moved_at_once(renv):
+    """A re-record kept the first request's start time, so its job looked 45 minutes old, was moved at once, and was moved again at
+    every poll: 87 jobs in a minute."""
+    app, store, sm = renv
+    tid = _finished(renv)
+    assert call(app, "POST", f"/v1/trainings/{tid}/demo", {})[0] == 202
+    _demo_json(sm, tid)
+    trainings.on_job_event(store, sm, sm.finish(job_name(tid, "demo")))
+    trainings._set(store, tid, {"demo": {**trainings._get(store, tid)["demo"], "startedAt": "2020-01-01T00:00:00Z"}})   # long ago
+    code, again = call(app, "POST", f"/v1/trainings/{tid}/demo", {"force": True})
+    assert code == 202 and again["demo"]["startedAt"] > "2026-01-01" and not again["demo"].get("attempts")
+    name = again["demo"]["job"]
+    assert name == job_name(tid, "demo", 2)
+    _pending(sm, name)
+    for _ in range(5):                                                   # five polls of a job that has waited seconds
+        after = trainings.advance_demo(store, sm, tid)
+    assert after["demo"]["job"] == name and after["demo"]["status"] == "running" and not after["demo"].get("attempts")
+    assert len([n for n in sm.jobs if n.startswith(f"rs-{tid}-demo")]) == 2         # no more jobs were started
+
+
+def test_a_demo_waiting_too_long_for_an_instance_moves_a_few_times_and_then_stays(renv, monkeypatch):
+    app, store, sm = renv
+    monkeypatch.setattr(trainings, "CAPACITY_FALLBACK_S", 0)
+    tid = _finished(renv)
+    assert call(app, "POST", f"/v1/trainings/{tid}/demo", {})[0] == 202
+    seen = []
+    for _ in range(8):
+        cur = trainings._get(store, tid)["demo"]
+        if cur["status"] != "running":
+            break
+        seen.append(cur["job"])
+        _pending(sm, cur["job"])
+        trainings._set(store, tid, {"demo": {**cur, "startedAt": "2020-01-01T00:00:00Z"}})   # it has waited long enough
+        trainings.advance_demo(store, sm, tid)
+    final = trainings._get(store, tid)["demo"]
+    assert len(set(seen)) == trainings.DEMO_MAX_MOVES + 1                                   # the first job and three moves
+    assert seen[-3:] == [seen[-1]] * 3 and final["status"] == "running"                     # then it stays where it is, still running
+    assert len([n for n in sm.jobs if n.startswith(f"rs-{tid}-demo")]) == trainings.DEMO_MAX_MOVES + 1
+
+
+def test_a_demo_never_adopts_a_finished_job_of_the_same_name(renv):
+    """After the runaway restarts the record's attempt counter was behind the real job names: the next request got the name of a
+    stopped job, was told "already started", and failed at the first poll."""
+    app, store, sm = renv
+    tid = _finished(renv)
+    for n in range(2, 6):                                           # stopped jobs left by earlier tries, names the record does not know
+        sm.jobs[job_name(tid, "demo", n)] = {"spec": {}, "TrainingJobStatus": "Stopped", "SecondaryStatus": "Stopped"}
+    trainings._set(store, tid, {"demo": {"status": "failed", "job": job_name(tid, "demo"), "attempt": 1, "instanceType": "ml.g5.4xlarge"}})
+    code, d = call(app, "POST", f"/v1/trainings/{tid}/demo", {})
+    assert code == 202 and d["demo"]["status"] == "running"
+    assert d["demo"]["job"] == job_name(tid, "demo", 6) and d["demo"]["attempt"] == 6
+    assert sm.jobs[d["demo"]["job"]]["spec"]["HyperParameters"]["demo"] == "true"       # a new job, really created
+
+
+def test_the_demo_camera_is_pinned_where_the_robot_starts(monkeypatch):
+    """fauna-lab's recorder moves its camera with the robot, so a walking robot looked still in the clip."""
+    import ast
+    src = (Path(__file__).resolve().parents[1] / "images" / "rl" / "trainer" / "fauna_video.py").read_text()
+    tree = ast.parse(src)
+    ns: dict = {}
+    for node in tree.body:                                   # the module imports Isaac at import time: run only the pure parts
+        if isinstance(node, ast.FunctionDef) and node.name in ("_fixed_camera", "_wrappers") or \
+                isinstance(node, ast.Assign) and any(getattr(t, "id", "").startswith(("DEMO_CAMERA", "IMAGE")) for t in node.targets):
+            exec(compile(ast.Module([node], []), "fauna_video", "exec"), ns)
+    import types as _t
+    moved = []                                                # the renderer's camera (fauna-lab c2457d8's fix of headless video)
+    kvu = _t.ModuleType("isaaclab_physx.renderers.kit_viewport_utils")
+    kvu.set_kit_renderer_camera_view = lambda eye, target, camera_prim_path="/OmniverseKit_Persp": moved.append(
+        (eye, target, camera_prim_path))
+    for name in ("isaaclab_physx", "isaaclab_physx.renderers"):
+        monkeypatch.setitem(sys.modules, name, _t.ModuleType(name))
+    monkeypatch.setitem(sys.modules, "isaaclab_physx.renderers.kit_viewport_utils", kvu)
+
+    class T(list):
+        def detach(self):
+            return self
+
+        def cpu(self):
+            return self
+
+        def tolist(self):
+            return list(self)
+
+    views = []
+
+    class Vis:
+        cfg = _t.SimpleNamespace(visualizer_type="kit")
+
+        def set_camera_view(self, eye, look):
+            views.append((eye, look))
+
+        def render_rgb_array(self):
+            import numpy as np
+            return np.zeros((64, 64, 4), dtype=np.uint8)
+    robot = _t.SimpleNamespace(data=_t.SimpleNamespace(root_pos_w=[T([8.0, -16.0, 0.76])]))
+    base_env = _t.SimpleNamespace(scene={"robot": robot}, sim=_t.SimpleNamespace(visualizers=[Vis()]))
+    rec = _t.SimpleNamespace(_frame_source=lambda: "followed")
+    recorder_wrapper = _t.SimpleNamespace(recorder=rec, env=_t.SimpleNamespace(env=None, unwrapped=base_env), unwrapped=base_env)
+    vec = _t.SimpleNamespace(env=recorder_wrapper, unwrapped=base_env)
+    launcher = _t.SimpleNamespace(_env=vec)
+    assert ns["_fixed_camera"](launcher) is True
+    robot.data.root_pos_w = [T([9.5, -16.0, 0.7])]                # the robot walked on: the camera stays
+    assert rec._frame_source().shape == (64, 64, 4) and rec._frame_source().shape == (64, 64, 4)
+    assert ns["IMAGE"]["first"] is not None and ns["IMAGE"]["change"] == 0.0           # the same picture twice: no change
+    eye, look = views[-1]
+    assert eye == pytest.approx((7.0, -20.0, 0.76 + 1.6)) and look == pytest.approx((9.2, -16.0, 0.76 + 0.4))
+    assert views[0] == views[-1]
+    assert len(moved) == 2 and moved[-1] == (eye, look, "/OmniverseKit_Persp")       # the renderer's camera moved too
+    no_rec = _t.SimpleNamespace(_env=_t.SimpleNamespace(env=None, unwrapped=base_env))
+    assert ns["_fixed_camera"](no_rec) is False                    # nothing to pin: the recorder's own camera is kept
+
+
+def test_a_clip_whose_picture_does_not_change_while_the_robot_walks_is_not_attached(tmp_path, monkeypatch):
+    """The CPU play config rendered the robot in its first pose while the physics walked it 1.5 m: a byte-identical clip of a robot
+    standing still. The job now renders on the GPU and refuses a clip whose picture does not change."""
+    fauna_job = _job_module(tmp_path, monkeypatch)
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text("inference:\n  num_envs: 1\n  device: cpu\n")
+    calls = []
+    for name, change, attached in (("frozen", 0.0, False), ("walks", 2.7, True)):
+        work = tmp_path / name
+        work.mkdir()
+        monkeypatch.setattr(fauna_job.base, "OUT", work)
+        monkeypatch.setattr(fauna_job.base, "run", _fake_run(calls, work, moved=1.49, image_change=change))
+        out: dict = {}
+        fauna_job.record_video({}, out, Path("/w/model_5.pt"), cfg, work, ["isaaclab.sh", "-p"], [])
+        assert ("final" in out["media"]["videos"]) is attached and out["media"]["imageChange"] == change
+        assert attached or "does not follow the simulation" in out["media"]["errors"][0]
+        assert yaml.safe_load((work / "video_config.yaml").read_text())["inference"]["device"] == "cuda:0"

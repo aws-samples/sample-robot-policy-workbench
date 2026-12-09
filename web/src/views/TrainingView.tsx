@@ -264,7 +264,8 @@ function TrainingDetail({ id, catalog }: { id: string; catalog: Catalog | null }
   const refresh = useCallback(() => {
     api.getTraining(id).then((x) => { setT(x); setError(null); }).catch((e) => setError(errText(e)));
   }, [id]);
-  const active = t ? !TERMINAL.has(t.status) : true;
+  const recording = t?.demo?.status === "running" || t?.demo?.status === "waiting";
+  const active = t ? (!TERMINAL.has(t.status) || recording) : true;
   useEffect(() => {
     refresh();
     const timer = setInterval(refresh, active ? 15000 : 120000);
@@ -275,6 +276,10 @@ function TrainingDetail({ id, catalog }: { id: string; catalog: Catalog | null }
     setBusy(true);
     try { setT(await api.cancelTraining(id)); } catch (e) { setError(errText(e)); }
     setBusy(false);
+  };
+  const recordDemo = async (force = false) => {
+    setError(null);
+    try { setT(await api.recordDemo(id, force)); } catch (e) { setError(errText(e)); }
   };
   const rl = t?.kind === "rl";
   const stages = rl ? STAGES.filter((s) => s.id !== "stage").map((s) => s.id === "smoke"
@@ -335,7 +340,7 @@ function TrainingDetail({ id, catalog }: { id: string; catalog: Catalog | null }
                   : " The held-out error measures open-loop predictions on recorded episodes; simulate it to measure task success."}</>}
               </Alert>
             )}
-            {rl && t.media && <DemoResult t={t} simulate={simulate} onSimulate={() => simulate && go(simulate)} />}
+            {rl && t.media && <DemoResult t={t} simulate={simulate} onSimulate={() => simulate && go(simulate)} onRecordDemo={(force) => recordDemo(!!force)} />}
             {rl && t.status === "succeeded" && <TransferPanel trainingId={t.trainingId} />}
             <Table variant="container" header={<Header variant="h2" description="Each stage is one SageMaker training job; the next starts when it completes.">Stages</Header>}
               items={stages} trackBy="id" wrapLines

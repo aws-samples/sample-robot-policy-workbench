@@ -1,6 +1,6 @@
 {
   "description": "{{name}}: raise a Sprout humanoid's velocity-tracking score from a fixed training budget, with robots-sim.",
-  "modifiable_files": ["src/candidate.yaml"],
+  "modifiable_files": ["src/candidate.yaml", "src/components/**"],
   "read_only_files": ["src/experiment.yaml", "src/evaluate.sh"],
   "evaluation_command": "cd src && bash evaluate.sh > ../run.log 2>&1",
   "metric_name": "tracking_score",

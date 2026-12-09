@@ -3,7 +3,7 @@
 (no AI Researcher): change the file, commit, run the evaluation command, read ``metrics.json``; then confirm the best commit on
 sealed seeds.
 
-    RS_SEALED_SECRET=... python examples/autoresearch/search_demo.py sprout-walk-tune training.overrides.rewards.foot_clearance.weight 1.0 2.0
+    RS_SEALED_SECRET=... python examples/autoresearch/search_demo.py sprout-walk-open training.overrides.rewards.foot_clearance.weight 1.0 2.0
     python examples/autoresearch/search_demo.py sprout-walk-open training.seed 44 45 --dry     # the plan only, nothing runs
 
 The demo folder (``integrations/demos/<demo>``) is copied into a fresh git repository under /tmp. The first value of each path

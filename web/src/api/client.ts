@@ -83,6 +83,8 @@ export const api = {
     request<{ stage: string; job: string | null; lines: { t: number; message: string }[]; logsUrl?: string }>(
       "GET", `/v1/trainings/${id}/logs?limit=${limit}${stage ? `&stage=${stage}` : ""}`),
   cancelTraining: (id: string) => request<Training>("POST", `/v1/trainings/${id}/cancel`),
+  /** Record the demo clip of a finished Sprout training (the same clip ``video: true`` records at training time). */
+  recordDemo: (id: string, force = false) => request<Training>("POST", `/v1/trainings/${id}/demo`, force ? { force: true } : {}),
   deleteTraining: (id: string) =>
     request<{ trainingId: string; deleted: boolean; objects?: number; model?: string }>("DELETE", `/v1/trainings/${id}`),
 };

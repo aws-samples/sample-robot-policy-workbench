@@ -42,7 +42,8 @@ const SUCCESS_LABEL: Record<string, string> = {
   "term:success": "Success = the task's success condition ended the episode (the hand reached the target pose).",
 };
 
-export default function DemoResult({ t, simulate, onSimulate }: { t: Training; simulate?: string | null; onSimulate?: () => void }) {
+export default function DemoResult({ t, simulate, onSimulate, onRecordDemo }: { t: Training; simulate?: string | null; onSimulate?: () => void;
+  onRecordDemo?: (force?: boolean) => void | Promise<void> }) {
   const m: RlMedia | null | undefined = t.media;
   if (!m) return null;
   const ev = m.evaluation;
@@ -52,6 +53,10 @@ export default function DemoResult({ t, simulate, onSimulate }: { t: Training; s
   const robot = ev?.robot;
   const walking = !!ev?.ours?.tracking_score;          // a Sprout walking policy: no reel, scored by tracking (design §5.15)
   const terrains = Object.entries(ev?.terrains ?? {});
+  const demo = t.demo;
+  const recording = demo?.status === "running" || demo?.status === "waiting";
+  const noClip = !urls.reel && !urls.final;
+  const canRecord = walking && t.status === "succeeded" && !!onRecordDemo;           // a clip is rendered on demand from the trained policy
   return (
     <Container header={<Header variant="h2"
       description={walking
@@ -59,14 +64,31 @@ export default function DemoResult({ t, simulate, onSimulate }: { t: Training; s
           ? "Fauna's shipped policy, exported through its deploy bundle and scored on robots-sim's evaluation episodes (it was trained elsewhere, for 20,000 iterations)."
           : `A walking policy trained for ${(t.result?.iterationsDone ?? t.iterations ?? 0).toLocaleString()}${t.result?.iterationsDone != null && t.iterations && Number(t.result.iterationsDone) < t.iterations ? ` of ${t.iterations.toLocaleString()}` : ""} iterations on ${t.instanceType}, exported through its deploy bundle and scored on the evaluation episodes.`)
         : `What the policy learned in ${(t.iterations ?? 0).toLocaleString()} iterations on ${t.instanceType}, played from the same start state at each stage of training.`}
-      actions={simulate ? <Button variant="primary" onClick={onSimulate}>Run it in the simulator</Button> : undefined}>
+      actions={noClip && canRecord
+        ? <Button variant="primary" iconName="video-on" loading={recording} loadingText="Recording the demo" onClick={() => onRecordDemo?.(false)}>Record Demo</Button>
+        : simulate ? <Button variant="primary" onClick={onSimulate}>Run it in the simulator</Button> : undefined}>
       Demo result</Header>}>
       <SpaceBetween size="l">
         <ColumnLayout columns={2} variant="text-grid">
           <Box>
             {(urls.reel ?? (walking ? urls.final : null))
-              ? <video src={(urls.reel ?? urls.final)!} controls muted playsInline style={{ width: "100%", borderRadius: 8, background: "#000" }} />
-              : <Box color="text-status-inactive">{walking ? "No video was recorded for this job (ask for one with video: true); a walking policy is also shown by its scores here." : `No reel was produced${m.errors.length ? " (see the notes below)" : ""}.`}</Box>}
+              ? <SpaceBetween size="xs">
+                <video src={(urls.reel ?? urls.final)!} controls muted playsInline style={{ width: "100%", borderRadius: 8, background: "#000" }} />
+                {walking && !urls.reel && (
+                  <Box variant="small" color="text-body-secondary">
+                    A 10 s demo: the robot is commanded to stand, walk forward, walk and turn, step sideways and walk forward, inside the
+                    evaluation's command ranges{demo?.movedM != null ? `; it moved ${demo.movedM.toFixed(1)} m` : ""}.{" "}
+                    {demo?.note && <StatusIndicator type="warning">{demo.note}</StatusIndicator>}{" "}
+                    {canRecord && (recording
+                      ? <StatusIndicator type="in-progress">Recording again</StatusIndicator>
+                      : <Button variant="inline-link" onClick={() => onRecordDemo?.(true)}>Record again</Button>)}
+                  </Box>)}
+              </SpaceBetween>
+              : <Box color="text-status-inactive">{walking ? (recording
+                ? `Recording the demo${demo?.status === "waiting" ? ` (waiting for an instance: ${demo.waitingReason ?? "all are busy"})` : demo?.message ? `: ${demo.message.replace(/\.$/, "")}` : ""}. It appears here when it is done (about 10 to 20 minutes); you can leave the page.`
+                : demo?.status === "failed" ? `The demo could not be recorded: ${demo.failureReason ?? "unknown reason"}. Record Demo tries again.`
+                : canRecord ? "No demo video yet. Record Demo renders one from the trained policy; the scores below do not depend on it."
+                : "No demo video for this job; a walking policy is also shown by its scores here.") : `No reel was produced${m.errors.length ? " (see the notes below)" : ""}.`}</Box>}
           </Box>
           <KeyValuePairs columns={1} items={[
             { label: "Ours (evaluation episodes)", value: <Box fontSize="heading-l">{evalText(ev?.ours, ev?.success)}</Box> },

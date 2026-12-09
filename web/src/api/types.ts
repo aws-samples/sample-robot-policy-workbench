@@ -579,8 +579,23 @@ export interface HeldOutResult {
 export interface RlResult { iterations: number | null; firstReward: number | null; lastReward: number | null;
   iterationS: number | null; trainSeconds: number | null }
 
+/** The demo clip being rendered on demand for a finished training (a separate job: the training's own status does not change) */
+export interface TrainingDemo {
+  status: "waiting" | "running" | "succeeded" | "failed";
+  instanceType?: string;
+  startedAt?: string;
+  endedAt?: string;
+  message?: string | null;
+  waitingReason?: string;
+  failureReason?: string;
+  /** how far the robot walked in the clip (m), and what to know about it (a robot that barely moved) */
+  movedM?: number;
+  note?: string;
+}
+
 export interface Training {
   trainingId: string;
+  demo?: TrainingDemo;
   /** a fine-tuning job on the first N episodes of its dataset (data-size sweep), with a fixed held-out set */
   datasetEpisodes?: number;
   heldoutEpisodes?: number[];

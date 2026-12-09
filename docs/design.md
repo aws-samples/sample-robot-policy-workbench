@@ -1528,7 +1528,7 @@ robots-sim provides:
 
 **The Sprout.** The extension's `engine: fauna` experiments (`client/robots_sim_client/experiment_train.py`, §5.15) are scored by a
 training job's evaluation rather than by a run of a control stack; the skill has a reference file for them
-(`skill/references/fauna.md`), and `integrations/demos/sprout-walk-tune` is the demo. The skill's engine-specific parts are one
+(`skill/references/fauna.md`), and `integrations/demos/sprout-walk-open` is the demo. The skill's engine-specific parts are one
 reference file per engine, so a project reads only its own.
 
 **The demos** `integrations/demos/` in this repository:  `so101-pickorange-isaac-sim` improves the checkpoint on Isaac Sim, where one evaluation takes 1-2 h. `so101-pickorange-mujoco` make the published SmolVLA PickOrange checkpoint, trained on Isaac Sim data, work in MuJoCo. It completed none of 20 episodes there (one orange reached the

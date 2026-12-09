@@ -4,7 +4,7 @@
     install_policies.py                      # Spot: the isaaclab_spot_flat recipe, about 90 min and $11
     install_policies.py --robot go2 h1       # the Go2 and H1 recipes too
     install_policies.py --robot sprout       # Fauna's two shipped Sprout policies, exported and scored: minutes, about $1.5
-    install_policies.py --robot sprout --sprout-reference   # + sprout_walk_ref, the baseline of the sprout-walk-tune demo
+    install_policies.py --robot sprout --sprout-reference   # + sprout_walk_ref, the baseline of the sprout-walk-open demo
     install_policies.py --iterations 1500 --no-wait
 
 Each robot's recipe is a SageMaker job (design §5.11) that trains the policy, evaluates it, checks it in Isaac Sim's
@@ -13,7 +13,7 @@ policy runner and registers two firmware models the robot can run: ``<robot>_fla
 names one as its model (``rs run quadruped ... --model quadruped_flat``); without a model a legged robot runs the policy
 Isaac Sim bundles. The Sprout's recipes are the two examples (the checkpoints Fauna Robotics ships with fauna-lab, exported
 to deploy bundles and scored by the platform's evaluation: nothing is trained) and, with ``--sprout-reference``, the 700-iteration
-walk that the ``sprout-walk-tune`` demo measures against (about 70 minutes, about $9). Uses your AWS credentials, like rs; the training licence (NVIDIA Isaac Sim) is accepted for you.
+walk that the ``sprout-walk-open`` demo measures against (about 70 minutes, about $9). Uses your AWS credentials, like rs; the training licence (NVIDIA Isaac Sim) is accepted for you.
 """
 from __future__ import annotations
 

@@ -1,0 +1,13 @@
+# A plugin of fauna-lab's trainer for the Sprout (kind recipe, engine fauna_lab): an actor-critic whose critic is a different
+# network: a LayerNorm after each hidden layer. The actor and the estimator are unchanged, so the exported bundle has the same graph.
+# Use it from a project's candidate.yaml:
+#   training:
+#     recipe: fauna_sprout_walk
+#     component: components/sprout_critic_layernorm
+#     agent: {actor_critic.class_name: HIMActorCriticLN}
+name: sprout_critic_layernorm
+kind: recipe
+engine: fauna_lab
+register: sprout_critic_layernorm.plugin:register
+robots: [sprout]
+params: {}

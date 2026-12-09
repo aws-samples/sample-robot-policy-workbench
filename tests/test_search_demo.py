@@ -25,7 +25,7 @@ def test_a_dotted_path_edits_an_existing_key_or_adds_one():
 
 
 def test_the_dry_plan_prints_one_candidate_per_value():
-    out = subprocess.run([sys.executable, str(SCRIPT), "sprout-walk-tune", "training.seed", "44", "45", "--dry"],
+    out = subprocess.run([sys.executable, str(SCRIPT), "sprout-walk-open", "training.seed", "44", "45", "--dry"],
                          capture_output=True, text=True, check=True).stdout.strip().splitlines()
     plans = [json.loads(line) for line in out]
     assert [p["candidate"]["training"]["seed"] for p in plans] == [44, 45] and plans[0]["commit"] == "training.seed=44"
@@ -44,7 +44,7 @@ def test_a_search_runs_the_evaluation_per_value_and_confirms_the_best(tmp_path):
         "           'commit': commit, 'cost_usd': 9.0}, open('metrics.json', 'w'))\n")
     (fake / "rs").chmod(0o755)
     env = {**os.environ, "PATH": f"{fake}:{os.environ['PATH']}"}
-    p = subprocess.run([sys.executable, str(SCRIPT), "sprout-walk-tune", "training.seed", "44", "46", "45"],
+    p = subprocess.run([sys.executable, str(SCRIPT), "sprout-walk-open", "training.seed", "44", "46", "45"],
                        capture_output=True, text=True, env=env)
     assert p.returncode == 0, p.stderr
     lines = [json.loads(line) for line in p.stdout.strip().splitlines()]

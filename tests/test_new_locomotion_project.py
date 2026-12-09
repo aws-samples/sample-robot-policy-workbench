@@ -32,7 +32,7 @@ def test_the_default_template_is_still_the_component_project(tmp_path):
 def test_the_sprout_demo_projects_load():
     from robots_sim_client.candidate import load_candidate
     from robots_sim_contracts.component import validate
-    for name, recipe in (("sprout-walk-tune", "fauna_sprout_walk"), ("sprout-walk-open", "fauna_sprout_walk"),
+    for name, recipe in (("sprout-walk-open", "fauna_sprout_walk"),
                          ("sprout-compliant-walk-current-budget", "fauna_sprout_compliant_walk")):
         src = ROOT / "integrations" / "demos" / name / "src"
         spec = X.load_spec(src)

@@ -35,7 +35,11 @@ def test_an_rl_block_needs_no_dataset_and_is_validated_against_the_allowlist(tmp
     ({"overrides": {"rewards.alive.weight": 9999}}, "alive"),
     ({"agent": {"algorithm.optimizer": "sgd"}}, "optimizer"),
     ({"dataset": "abc"}, "unknown keys"),
-    ({"initFrom": "m"}, "unknown keys"),
+    ({"initFrom": ""}, "must be a name"),
+    ({"resumeFrom": 5}, "must be a name"),
+    ({"initFrom": "m", "resumeFrom": "t"}, "choose one"),
+    ({"video": "yes"}, "true or false"),
+    ({"spot": True}, "unknown keys"),
     ({"iterations": 0}, "positive integer"),
     ({"seed": True}, "positive integer"),
     ({"overrides": [1]}, "mapping"),
@@ -44,6 +48,14 @@ def test_bad_rl_blocks_are_the_agents_to_fix(tmp_path, patch, needle):
     proj, spec = _project(tmp_path, {"training": {**RL, **patch}})
     with pytest.raises(C.CandidateError, match=needle):
         C.load_candidate(proj, spec)
+
+
+def test_an_rl_block_may_continue_a_model_or_ask_for_a_clip(tmp_path):
+    proj, spec = _project(tmp_path, {"training": {**RL, "initFrom": "sprout_walk_ref", "video": True}})
+    t = C.load_candidate(proj, spec)["training"]
+    assert t["initFrom"] == "sprout_walk_ref" and t["video"] is True
+    proj, spec = _project(tmp_path, {"training": {**RL, "resumeFrom": "20261208-000000-abcdef"}})
+    assert C.load_candidate(proj, spec)["training"]["resumeFrom"] == "20261208-000000-abcdef"
 
 
 def test_a_component_and_a_training_cannot_be_mixed(tmp_path):

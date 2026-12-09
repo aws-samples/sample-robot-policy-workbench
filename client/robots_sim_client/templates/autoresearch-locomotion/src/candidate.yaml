@@ -10,5 +10,6 @@ training:
   #   rewards.foot_clearance.weight: 2.0
   # agent:                         # paths of the runner config
   #   algorithm.lam: 0.95
+  # component: components/<name>  # a plugin of your own (algorithm, critic, reward terms, a whole pipeline): see the skill's references/fauna.md
   # component: components/my_plugin      # a plugin of fauna-lab's trainer (kind recipe, engine fauna_lab)
   # componentParams: {}

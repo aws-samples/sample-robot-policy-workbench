@@ -71,6 +71,9 @@ The rules, the `rs` commands and the exit codes in `SKILL.md` apply here too.
   `training.resumeFrom: <training id>` continues a finished training and `iterations` is then the **total**. Use one of them, not both.
   A continued policy does not start from nothing, so the `limits` of the experiment (iterations and wall-clock) count only the new part:
   say in the candidate's notes which model it continues, because the baseline did not have that head start.
+- **A clip of the walk.** `training.video: true` records one clip of the trained policy walking (fauna-lab's own recorder, after the
+  evaluation; a training with a plugin gets one too). It is off by default and costs a few minutes of GPU. Without it, a person can press
+  **Record Demo** on the training's page afterwards. The score does not depend on the clip.
 - **Cost and time (measured).** A training runs on one `ml.g7e.2xlarge` ($7.31 per hour) at about 5.1 s per iteration with
   4096 environments (about 710 iterations per hour), plus about 10 minutes of start-up, export and evaluation. The platform
   tells you the estimate when it accepts the job. A 200-iteration run reached a mean reward of 2.05 from -15.2: the

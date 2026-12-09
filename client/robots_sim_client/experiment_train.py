@@ -7,7 +7,7 @@ trained), read the evaluation of its training job, read the baseline model's, ch
 compare them episode by episode, and write ``metrics.json``.
 
     # experiment.yaml (read-only for the agent)
-    name: sprout-walk-tune
+    name: sprout-walk-open
     robot: sprout
     engine: fauna
     candidate: candidate.yaml              # training: {recipe: fauna_sprout_walk, iterations: ..., overrides: ..., agent: ...}

@@ -17,7 +17,7 @@
       acceptLicence: true
 
 An RL training (a reinforcement-learning recipe such as ``fauna_sprout_walk``) has no dataset. It names the recipe, a
-compute size and, as levels 1 and 2 of the search space, overrides of the environment (``overrides``, paths relative to the
+compute size, overrides of the environment (``overrides``, paths relative to the
 env cfg) and of the runner and algorithm (``agent``, paths relative to the runner cfg); every path is checked against the
 recipe's allowlist (``GET /v1/training/recipes``):
 
@@ -53,7 +53,8 @@ TRAINING_KEYS = {"recipe", "dataset", "initFrom", "steps", "batchSize", "dataset
                  "learningRate", "weightDecay", "imageAugmentation", "freezeVisionEncoder", "chunkSize", "seed"}
 # an RL training (no dataset): compute and the allowlisted overrides of the environment and of the runner
 RL_TRAINING_KEYS = {"recipe", "seed", "iterations", "numEnvs", "instanceType", "acceptLicence", "smoke", "overrides", "agent",
-                    "component", "componentParams", "trainWallMin"}   # component: a folder of the project (a plugin of fauna-lab's trainer)
+                    "component", "componentParams", "trainWallMin",   # component: a folder of the project (a plugin of fauna-lab's trainer)
+                    "initFrom", "resumeFrom", "video"}                # continue a model / a training (a Sprout recipe); a clip of the walk
 INFRA_MARKERS = ("capacity", "insufficient", "resourcelimitexceeded", "throttl", "internal error", "internalservererror")
 
 
@@ -108,6 +109,13 @@ def _check_rl_training(t: dict[str, Any]) -> None:
         raise CandidateError("training.component must be a folder of the project (a plugin: component.yaml)")
     if t.get("componentParams") is not None and not (t.get("component") and isinstance(t["componentParams"], dict)):
         raise CandidateError("training.componentParams is a mapping, and needs training.component")
+    for key in ("initFrom", "resumeFrom"):
+        if t.get(key) is not None and not (isinstance(t[key], str) and t[key]):
+            raise CandidateError(f"training.{key} must be a name (initFrom: a model) or an id (resumeFrom: a training)")
+    if t.get("initFrom") and t.get("resumeFrom"):
+        raise CandidateError("training: initFrom and resumeFrom together: choose one")
+    if t.get("video") is not None and not isinstance(t["video"], bool):
+        raise CandidateError("training.video must be true or false")
     for key in ("iterations", "numEnvs", "seed", "trainWallMin"):
         v = t.get(key)
         if v is not None and (isinstance(v, bool) or not isinstance(v, int) or v < (0 if key == "seed" else 1)):

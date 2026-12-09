@@ -102,7 +102,7 @@ FAUNA_RECIPES: dict[str, dict[str, Any]] = {
         "defaults": {"iterations": 3000, "num_envs": 4096, "seed": 42}, "smoke": {"iterations": 30, "num_envs": 256},
         "steps_per_env": 100, "iter_s": {"RTX PRO 6000": 5.1}, "min_gpu_memory_gb": 24, "licence": _EULA,
         "video": {}, "reel": [], "reference": None, "eval": {"episodes": 64, "success": None},
-        "instance_types": ["ml.g7e.2xlarge", "ml.g7e.4xlarge", "ml.g5.4xlarge"],
+        "instance_types": ["ml.g7e.2xlarge", "ml.g7e.4xlarge", "ml.g5.4xlarge", "ml.g5.8xlarge", "ml.g7e.8xlarge", "ml.g6.4xlarge"],
         "overrides": WALK_SPECS,
     },
     "fauna_sprout_compliant_walk": {
@@ -115,7 +115,7 @@ FAUNA_RECIPES: dict[str, dict[str, Any]] = {
         "defaults": {"iterations": 3000, "num_envs": 4096, "seed": 42}, "smoke": {"iterations": 30, "num_envs": 256},
         "steps_per_env": 100, "iter_s": {"RTX PRO 6000": 5.1}, "min_gpu_memory_gb": 24, "licence": _EULA,
         "video": {}, "reel": [], "reference": None, "eval": {"episodes": 64, "success": None},
-        "instance_types": ["ml.g7e.2xlarge", "ml.g7e.4xlarge", "ml.g5.4xlarge"],
+        "instance_types": ["ml.g7e.2xlarge", "ml.g7e.4xlarge", "ml.g5.4xlarge", "ml.g5.8xlarge", "ml.g7e.8xlarge", "ml.g6.4xlarge"],
         "overrides": COMPLIANT_SPECS,
     },
 }

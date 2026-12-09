@@ -11,7 +11,7 @@ training:
   # agent:                         # paths of the runner config
   #   algorithm.lam: 0.95
   #
-  # A plugin: code of your own in fauna-lab's trainer (see components/ and the skill's plugin section). Six examples are there:
+  # A plugin: code of your own in fauna-lab's trainer (see components/ and the skill's plugin section). Seven examples are there (the algorithm ones take `base`: HIMPPO here):
   # component: components/sprout_ppo_kl
   # componentParams: {beta: 0.5}
   # agent: {algorithm.class_name: HIMPPOKL}

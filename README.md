@@ -50,8 +50,9 @@ In the code the workbench keeps its short name **robots-sim**: the `rs` command,
   a **domain extension** (`integrations/autoresearch/`): each research project gets its own workbench user, the `rs`
   client and a skill, and every call it makes counts against the project's budget. Its demos
   ([`integrations/demos`](integrations/demos/)): two on the PickOrange task (improve a VLA in Isaac Sim; make a VLA trained in Isaac Sim
-  work in MuJoCo) and three on a Sprout humanoid's walking score: tuning
-  settings under a fixed training budget, the same with every lever open (plugins), and the compliant policy within a current budget.
+  work in MuJoCo) and two on a Sprout humanoid's walking score, with everything that
+  trains the policy open (rewards, algorithm, value function, pipeline): the best walk for a fixed training budget, and the compliant
+  policy within a current budget.
 
 Architecture and design decisions: [docs/design.md](docs/design.md).
 
@@ -632,7 +633,7 @@ and score Fauna's shipped policies. A job exports the policy as Fauna's deploy b
 episodes (`tracking_score`, falls, peak current; flat and uneven ground) in a separate process, from the exported graph alone.
 A request can carry `trainWallMin` (cut the training at a wall-clock limit and export the newest checkpoint), `resumeFrom` (continue a
 finished job; `iterations` is the total), `initFrom` (continue a model or a shipped example; `iterations` is the extra count), `spot`,
-`video` (one clip of the policy walking), `hyperparameters` (reward and runner settings, an allowlist) and `component` (a plugin: code
+`video` (one clip of the policy walking; off by default, and a finished training's page has a **Record Demo** button that renders it later, `POST /v1/trainings/{id}/demo`), `hyperparameters` (reward and runner settings, an allowlist) and `component` (a plugin: code
 that adds an algorithm, a critic, rewards, a rollout engine or a whole pipeline to the trainer). From the command line:
 
 ```bash

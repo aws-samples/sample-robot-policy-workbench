@@ -21,6 +21,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 import threading
@@ -28,6 +29,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fauna_common  # noqa: E402  (the demo's command schedule)
 import fauna_plugin  # noqa: E402  (the plugin loader: chosen_checkpoint)
 import rl_job as base  # noqa: E402  (helpers: hp, phase, run, diag, upload_dir, prune_*, newest_checkpoint, parse_train_log)
 
@@ -158,18 +160,18 @@ def iterations_left(total: int, done: int) -> int:
     return max(1, total - done - 1)
 
 
-def record_video(h: dict, summary: dict, ck: Path, cfg_path: Path, work: Path, py: list[str]) -> None:
-    """One clip of the policy walking, rendered by fauna-lab's own ``run.py`` (its ``inference_video`` recorder) from the checkpoint:
-    ``media/clips/walk.mp4``, listed in ``summary["media"]``. Never fails the job: what goes wrong is listed in the media's errors.
-    Not for a job with a plugin (``run.py`` does not load it)."""
+MIN_IMAGE_CHANGE = 0.3            # grey levels: a frozen render measured 0.0, a camera noise floor about 0.05
+
+
+def record_video(h: dict, summary: dict, ck: Path, cfg_path: Path, work: Path, py: list[str], pargs: list[str]) -> None:
+    """One clip of the policy walking, rendered by fauna-lab's recorder (``inference_video``) through ``fauna_video.py``, which builds
+    the runner with the training's plugin and overrides (``pargs``): ``media/clips/walk.mp4``, listed in ``summary["media"]``. Never
+    fails the job: what goes wrong is listed in the media's errors."""
     import yaml
 
     errors: list[str] = []
     media = {"videos": {}, "reel": [], "errors": errors, "reference": None}
     summary["media"] = media
-    if h.get("component_s3"):
-        errors.append("no video for a training with a plugin: fauna-lab's run.py does not load it")
-        return
     length = int(h.get("video_length") or 500)
     raw = work / "media" / "raw"
     clips = work / "media" / "clips"
@@ -178,11 +180,14 @@ def record_video(h: dict, summary: dict, ck: Path, cfg_path: Path, work: Path, p
     cfg = yaml.safe_load(cfg_path.read_text())
     cfg["inference_video"] = {**(cfg.get("inference_video") or {}), "enabled": True, "length": length, "interval": 0,
                               "folder": str(raw), "name_prefix": "walk"}
+    # the shipped play config simulates on the CPU; with it the renderer drew the robot in its first pose while the physics walked it
+    # (the clip did not change at all). On the GPU, as Isaac Lab renders by default, the drawn poses follow the simulation.
+    cfg.setdefault("inference", {})["device"] = str(h.get("video_device") or "cuda:0")
     vcfg = work / "video_config.yaml"
     vcfg.write_text(yaml.safe_dump(cfg, sort_keys=False))
     base.phase(f"video: {length} control steps from {ck.name}")
-    cmd = py + [str(FAUNA / "scripts" / "run.py"), "--config", str(vcfg), "--load-model", str(ck), "--headless",
-                "--max-steps", str(length + 20)]
+    cmd = py + [str(Path(__file__).resolve().parent / "fauna_video.py"), "--config", str(vcfg), "--load-model", str(ck),
+                "--headless", "--max-steps", str(length + 20), *pargs]
     try:
         rc = base.run(cmd, base.OUT / "video.log", timeout=1500, cwd=FAUNA)
     except Exception as e:  # noqa: BLE001 - the job's result does not depend on the clip
@@ -191,10 +196,80 @@ def record_video(h: dict, summary: dict, ck: Path, cfg_path: Path, work: Path, p
     summary["video_rc"] = rc
     found = sorted(raw.glob("**/*.mp4"))
     if rc != 0 or not found:
-        errors.append(f"no clip (run.py exited {rc}; see video.log)")
+        errors.append(f"no clip (the video run exited {rc}; see video.log)")
         return
     shutil.copy2(found[0], clips / "walk.mp4")
     media["videos"]["final"] = "media/clips/walk.mp4"
+    try:                                                    # how far the robot walked in the clip (fauna_video.py prints it)
+        m = re.search(r"\[fauna_video\] moved=([0-9.]+) m", (base.OUT / "video.log").read_text(errors="replace"))
+    except OSError:
+        m = None
+    try:                                                    # the per-second lines of the run: kept with the result, to see why a clip is still
+        media["log"] = [ln.strip() for ln in (base.OUT / "video.log").read_text(errors="replace").splitlines()
+                        if ln.startswith("[fauna_video]")][-20:]
+    except OSError:
+        pass
+    if m:
+        media["movedM"] = float(m.group(1))
+        if media["movedM"] < fauna_common.MIN_DEMO_TRAVEL_M:
+            errors.append(f"the robot moved only {media['movedM']:.2f} m in the clip: it may show a robot standing still")
+    try:
+        ic = re.search(r"\[fauna_video\] image_change=([0-9.]+)", (base.OUT / "video.log").read_text(errors="replace"))
+    except OSError:
+        ic = None
+    if ic:
+        media["imageChange"] = float(ic.group(1))
+        # the robot walked but the picture did not change: the render does not show it (not a clip to show anyone)
+        if media.get("movedM", 0) >= fauna_common.MIN_DEMO_TRAVEL_M and media["imageChange"] < MIN_IMAGE_CHANGE:
+            errors.append(f"the robot walked {media['movedM']:.2f} m but the picture did not change (image change "
+                          f"{media['imageChange']:.2f}): the render does not follow the simulation")
+            media["videos"].pop("final", None)
+
+
+def demo_main(h: dict) -> int:
+    """``hyperparameter demo=true``: render a clip for a finished training (its newest checkpoint in S3, its plugin and overrides) and
+    leave it, with a small ``demo.json``, under the training's own ``media/`` (``media_s3``). Changes nothing else of the training."""
+    import tempfile
+
+    import yaml
+    from robots_sim_contracts.fauna_recipes import split_overrides
+
+    recipe = h.get("recipe", "adhoc")
+    work = base.WORK / recipe
+    logs = work / "logs"
+    for d in (logs, base.OUT):
+        d.mkdir(parents=True, exist_ok=True)
+    result: dict = {"ok": False, "video": None, "errors": []}
+    summary: dict = {}
+    py = [str(base.LAB / "isaaclab.sh"), "-p"]
+    try:
+        cfg_rel = str(h.get("fauna_config") or "configs/walk.yaml")
+        if h.get("import_checkpoint"):                                   # Fauna's example policy: a file of the checkout
+            ck = (FAUNA / str(h["import_checkpoint"])).resolve()
+            if not ck.is_file() or FAUNA.resolve() not in ck.parents:
+                raise RuntimeError(f"import_checkpoint {h['import_checkpoint']!r} is not a file of the fauna-lab checkout")
+        else:
+            got = base.fetch_resume(str(h["checkpoint_s3"]), logs)
+            if got is None:
+                raise RuntimeError(f"no checkpoint under {h['checkpoint_s3']}")
+            ck = got[0]
+        cfg_path = work / "config.yaml"
+        cfg_path.write_text(yaml.safe_dump(yaml.safe_load((FAUNA / cfg_rel).read_text()), sort_keys=False))
+        _env_ov, agent_ov = split_overrides([o for o in str(h.get("overrides") or "").split() if o])
+        record_video(h, summary, ck, cfg_path, work, py, plugin_args(h, work, agent_ov))
+        media = summary["media"]
+        result.update(video=media["videos"].get("final"), errors=media["errors"], moved_m=media.get("movedM"), log=media.get("log"))
+        result["ok"] = bool(result["video"])
+        if result["ok"] and h.get("media_s3"):
+            base.upload_dir(work / "media" / "clips", str(h["media_s3"]).rstrip("/") + "/clips/")
+    except Exception as e:  # noqa: BLE001 - reported to the API through demo.json, not as a failed job
+        result["errors"].append(f"{type(e).__name__}: {e}"[:500])
+    if h.get("media_s3"):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "demo.json").write_text(json.dumps(result))
+            base.upload_dir(Path(d), str(h["media_s3"]).rstrip("/") + "/")
+    print("[fauna_job] demo:", json.dumps(result), flush=True)
+    return 0 if result["ok"] else 1
 
 
 def _export_and_finish(h: dict, summary: dict, ck: Path, cfg_path: Path, work: Path, published: Path, py: list[str],
@@ -274,7 +349,7 @@ def _export_and_finish(h: dict, summary: dict, ck: Path, cfg_path: Path, work: P
         else:
             summary["evaluation_error"] = f"the evaluator wrote nothing (exit {summary['eval_rc']}; see evaluate.log)"
     if ok and str(h.get("video", "false")).lower() == "true":
-        record_video(h, summary, ck, cfg_path, work, py)
+        record_video(h, summary, ck, cfg_path, work, py, pargs)
     summary["finished"], summary["ok"] = time.time(), ok
     write_summary()
     base.phase(f"done: {'ok' if ok else 'FAILED'}")
@@ -287,6 +362,8 @@ def main() -> int:
     from robots_sim_contracts.training_metrics import RslRlParser
 
     h = base.hp()
+    if str(h.get("demo", "false")).lower() == "true":
+        return demo_main(h)
     recipe = h.get("recipe", "adhoc")
     keep = int(h.get("keep_checkpoints", 3))
     cfg_rel = str(h.get("fauna_config") or "configs/walk.yaml")

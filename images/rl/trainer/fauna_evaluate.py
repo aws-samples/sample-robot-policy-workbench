@@ -208,4 +208,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    run(main, simulation_app)
+    run(main)          # fauna-lab c2457d8: run() ends the process itself (os._exit)

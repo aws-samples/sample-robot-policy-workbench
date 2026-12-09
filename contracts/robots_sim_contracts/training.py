@@ -43,7 +43,7 @@ INSTANCES = {
     "ml.g7e.2xlarge": ("RTX PRO 6000", 96, 1), "ml.g7e.4xlarge": ("RTX PRO 6000", 96, 1),
     "ml.g7e.8xlarge": ("RTX PRO 6000", 96, 1),
     "ml.g6e.xlarge": ("L40S", 48, 1), "ml.g6e.2xlarge": ("L40S", 48, 1), "ml.g6e.4xlarge": ("L40S", 48, 1),
-    "ml.g5.2xlarge": ("A10G", 24, 1), "ml.g5.4xlarge": ("A10G", 24, 1), "ml.g6.4xlarge": ("L4", 24, 1),
+    "ml.g5.2xlarge": ("A10G", 24, 1), "ml.g5.4xlarge": ("A10G", 24, 1), "ml.g5.8xlarge": ("A10G", 24, 1), "ml.g6.4xlarge": ("L4", 24, 1),
     # multi-GPU types: RL recipes only (Isaac Lab's train_multigpu: one process and one set of environments per GPU)
     "ml.g7e.12xlarge": ("RTX PRO 6000", 96, 2), "ml.g6.12xlarge": ("L4", 24, 4), "ml.g5.12xlarge": ("A10G", 24, 4),
 }
@@ -174,7 +174,7 @@ def job_name(training_id: str, stage: str, attempt: int = 1) -> str:
 
 
 def parse_job_name(name: str) -> tuple[str, str] | None:
-    m = re.match(r"^rs-(.+)-(stage|smoke|train)(?:-a\d+)?$", name or "")
+    m = re.match(r"^rs-(.+)-(stage|smoke|train|demo)(?:-a\d+)?$", name or "")
     return (m.group(1), m.group(2)) if m else None
 
 

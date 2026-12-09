@@ -29,7 +29,7 @@ PRICES_CHECKED = "2026-11-19"
 # SageMaker training, per instance-hour
 SAGEMAKER_TRAINING = {
     "ml.g7e.2xlarge": 7.3066375, "ml.g7e.4xlarge": 8.6863125, "ml.g7e.8xlarge": 11.4456625, "ml.g7e.12xlarge": 18.00215, "ml.g7e.24xlarge": 36.0043,
-    "ml.g5.2xlarge": 1.92, "ml.g5.4xlarge": 2.58, "ml.g6.4xlarge": 2.10, "ml.g6.12xlarge": 7.302, "ml.g5.12xlarge": 9.0,
+    "ml.g5.2xlarge": 1.92, "ml.g5.4xlarge": 2.58, "ml.g5.8xlarge": 3.88, "ml.g6.4xlarge": 2.10, "ml.g6.12xlarge": 7.302, "ml.g5.12xlarge": 9.0,
     "ml.m5.4xlarge": 1.066,
 }
 # EC2 on-demand (the fleet's simulation and control GPU hosts), per instance-hour

@@ -61,3 +61,20 @@ def load_pipeline(args) -> Any:
     import fauna_plugin
 
     return fauna_plugin.entry_point(Path(args.component_dir), args.component_train)
+
+
+# The commands of a demo clip. fauna-lab's play loop takes its commands from a keyboard (or, headless, from a random generator that did
+# not move the robot in our clips), so the clip drives the robot itself with a short schedule inside the ranges of the evaluation
+# (vx +-0.4 m/s, vy +-0.3 m/s, wz +-0.8 rad/s): stand, walk forward, walk and turn, step sideways, walk forward.
+DEMO_SCHEDULE = [(1.0, (0.0, 0.0, 0.0)), (3.0, (0.4, 0.0, 0.0)), (2.5, (0.3, 0.0, 0.6)), (1.5, (0.2, 0.25, 0.0)), (2.0, (0.4, 0.0, 0.0))]
+MIN_DEMO_TRAVEL_M = 0.5
+
+
+def demo_command(step: int, control_hz: float = 50.0) -> tuple[float, float, float]:
+    """The (vx, vy, wz) of control step ``step`` of the demo schedule (the last segment goes on after the schedule ends)."""
+    t = step / control_hz
+    for seconds, cmd in DEMO_SCHEDULE:
+        if t < seconds:
+            return cmd
+        t -= seconds
+    return DEMO_SCHEDULE[-1][1]
