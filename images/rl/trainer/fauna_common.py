@@ -78,3 +78,25 @@ def demo_command(step: int, control_hz: float = 50.0) -> tuple[float, float, flo
             return cmd
         t -= seconds
     return DEMO_SCHEDULE[-1][1]
+
+
+# The command term of a demo clip and of the render probe must not resample or follow a heading: the schedule above is the
+# command (the evaluator does the same). Paths into fauna-lab's play env cfg; a path the env cfg lacks is skipped.
+COMMAND_OVERRIDES = {
+    "commands.base_velocity.heading_command": False,
+    "commands.base_velocity.resampling_time_range": (1.0e7, 1.0e7),
+    "commands.base_velocity.rel_standing_envs": 0.0,
+    "commands.base_velocity.rel_turning_envs": 0.0,
+    "commands.base_velocity.rel_lateral_envs": 0.0,
+    "commands.base_velocity.rel_forward_backward_envs": 0.0,
+}
+
+
+def has_path(cfg, path: str) -> bool:
+    """Whether the dotted ``path`` exists on the config object ``cfg``."""
+    obj = cfg
+    for part in path.split("."):
+        if not hasattr(obj, part):
+            return False
+        obj = getattr(obj, part)
+    return True

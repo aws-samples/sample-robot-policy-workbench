@@ -8,6 +8,26 @@ import numpy as np
 W, H = 1280, 720
 WARMUP_FRAMES = 5          # RTX may return blank or stale frames first (Isaac Lab known issues)
 MIN_ROBOT_PX = 300         # a robot drawn in a 1280x720 frame from about 4 m covers thousands of pixels
+MIN_WALK_M = 0.3           # less than this and the clip shows a robot standing: the render is not judged on its motion
+MIN_EXPECTED_PX = 20       # the projected travel below which the drawn travel is not compared
+# a clip may be published when the renderer drew the robot where the physics put it; a policy that does not walk is shown
+# as it is (the clip is the truth about the policy), a render that does not follow the physics is not
+PUBLISHABLE = ("pass", "robot-did-not-walk")
+
+
+def robot_pixels(seg, labels: dict | None, robot_root: str) -> tuple[int, float | None, float | None] | None:
+    """(pixel count, centroid x, centroid y) of the robot in an instance-id segmentation ``seg`` (HxW ints) whose
+    ``labels`` map ids (as strings) to prim paths; the robot is every prim under ``robot_root``. None without labels."""
+    if seg is None or not labels:
+        return None
+    seg = np.asarray(seg)
+    ids = [int(k) for k, v in labels.items() if str(v) == robot_root or str(v).startswith(robot_root.rstrip("/") + "/")]
+    mask = np.isin(seg, ids) if ids else np.zeros(seg.shape, bool)
+    n = int(mask.sum())
+    if not n:
+        return 0, None, None
+    ys, xs = np.nonzero(mask)
+    return n, float(xs.mean()), float(ys.mean())
 
 
 def project(p, eye, look, focal_length: float, horizontal_aperture: float, width: int = W, height: int = H):
@@ -32,7 +52,7 @@ def _xyz(v):
 
 
 def _moved(rows, key):
-    pts = [_xyz(r[key]) for r in rows]
+    pts = [_xyz(r.get(key)) for r in rows]          # the demo job records physics only; the probe also Fabric and USD
     pts = [p for p in pts if p is not None]
     return round(float(np.linalg.norm(pts[-1][:2] - pts[0][:2])), 3) if len(pts) >= 2 else None
 
@@ -42,7 +62,7 @@ def verdict(rows: list[dict]) -> dict:
     rows = rows[WARMUP_FRAMES:]
     out = {"moved_m": _moved(rows, "phys"), "fabric_body_moved_m": _moved(rows, "fabric_body"),
            "fabric_mesh_moved_m": _moved(rows, "fabric_mesh"), "usd_body_moved_m": _moved(rows, "usd_body"),
-           "visible": None, "centroid_px": None, "expected_px": None, "track_err_px": None}
+           "visible": None, "centroid_px": None, "expected_px": None, "track_err_px": None, "track_err_last_px": None}
     seg_rows = [r for r in rows if r.get("px") is not None]
     if not rows or not seg_rows:
         out["verdict"] = "no-segmentation"
@@ -59,12 +79,16 @@ def verdict(rows: list[dict]) -> dict:
         errs = [float(np.hypot(r["cx"] - r["proj"][0], r["cy"] - r["proj"][1])) for r in pr]
         out["track_err_px"] = round(float(np.median(errs)), 1)
         out["track_err_last_px"] = round(errs[-1], 1)
-    moves = out["expected_px"] is not None and out["expected_px"] >= 20 and out["centroid_px"] >= 0.25 * out["expected_px"]
-    tracks = out["track_err_px"] is not None and out["track_err_px"] < H / 3
+    walked = (out["moved_m"] or 0) >= MIN_WALK_M
+    # a robot walking towards or away from the camera hardly moves in the picture: there the track error decides alone
+    frozen = out["expected_px"] is not None and out["expected_px"] >= MIN_EXPECTED_PX and out["centroid_px"] < 0.25 * out["expected_px"]
+    tracks = out["track_err_px"] is not None and out["track_err_px"] < H / 3 and out["track_err_last_px"] < H / 3
     if out["visible"] < 0.9:
         out["verdict"] = "robot-partly-drawn"
-    elif not moves:
-        out["verdict"] = "robot-drawn-frozen" if (out["moved_m"] or 0) >= 0.3 else "robot-did-not-walk"
+    elif not walked:
+        out["verdict"] = "robot-did-not-walk"
+    elif frozen:
+        out["verdict"] = "robot-drawn-frozen"
     elif not tracks:
         out["verdict"] = "robot-drawn-elsewhere"
     else:

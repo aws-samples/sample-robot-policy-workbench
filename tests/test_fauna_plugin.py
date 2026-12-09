@@ -357,6 +357,21 @@ def test_a_pipeline_chooses_a_checkpoint_under_its_log_directory(tmp_path):
     assert cfg["training"] == {"seed": 7, "num_iterations": 5} and ctx.exp_cfg["training"] == {"seed": 1}
 
 
+def test_a_pipeline_chooses_under_a_symlinked_log_directory(tmp_path):
+    """In the job fauna-lab's log folder is a symlink to the job's work folder (fauna_job.py); choose() failed on it live
+    (training 20261209-142625-f805ea)."""
+    real = tmp_path / "work" / "logs"
+    (real / "run").mkdir(parents=True)
+    (real / "run" / "model_149.pt").write_bytes(b"x")
+    link = tmp_path / "fauna-lab" / "logs"
+    link.parent.mkdir()
+    link.symlink_to(real, target_is_directory=True)
+    ctx = fp.Pipeline({"training": {}}, lambda cfg: cfg, link, None)
+    ctx.choose(link / "run" / "model_149.pt")
+    assert (link / fp.BEST_CHECKPOINT).read_text() == "run/model_149.pt"
+    assert fp.chosen_checkpoint(link) == (real / "run" / "model_149.pt").resolve()
+
+
 def test_a_train_only_plugin_loads_its_entry_without_a_register(tmp_path):
     pkg = tmp_path / "pipe"
     pkg.mkdir()

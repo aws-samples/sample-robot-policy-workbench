@@ -595,6 +595,8 @@ export interface TrainingDemo {
 
 export interface Training {
   trainingId: string;
+  /** an RL training: what its recipe's trainer supports (robots_sim_contracts.trainers), e.g. "demo", "clip", "reel" */
+  capabilities?: string[];
   demo?: TrainingDemo;
   /** a fine-tuning job on the first N episodes of its dataset (data-size sweep), with a fixed held-out set */
   datasetEpisodes?: number;

@@ -160,9 +160,6 @@ def iterations_left(total: int, done: int) -> int:
     return max(1, total - done - 1)
 
 
-MIN_IMAGE_CHANGE = 0.3            # grey levels: a frozen render measured 0.0, a camera noise floor about 0.05
-
-
 def record_video(h: dict, summary: dict, ck: Path, cfg_path: Path, work: Path, py: list[str], pargs: list[str]) -> None:
     """One clip of the policy walking, rendered by fauna-lab's recorder (``inference_video``) through ``fauna_video.py``, which builds
     the runner with the training's plugin and overrides (``pargs``): ``media/clips/walk.mp4``, listed in ``summary["media"]``. Never
@@ -213,17 +210,25 @@ def record_video(h: dict, summary: dict, ck: Path, cfg_path: Path, work: Path, p
         media["movedM"] = float(m.group(1))
         if media["movedM"] < fauna_common.MIN_DEMO_TRAVEL_M:
             errors.append(f"the robot moved only {media['movedM']:.2f} m in the clip: it may show a robot standing still")
+    check = render_check((base.OUT / "video.log"))
+    media["renderCheck"] = check
+    if not check.get("publishable"):
+        # the renderer did not draw the robot where the physics put it (or it could not be checked): not a clip to show anyone
+        errors.append(f"the clip does not show the simulation ({check.get('verdict')}): "
+                      f"robot visible in {check.get('visible')} of the frames, drawn travel {check.get('centroid_px')} px "
+                      f"against {check.get('expected_px')} px expected; not published")
+        media["videos"].pop("final", None)
+        (clips / "walk.mp4").unlink(missing_ok=True)
+
+
+def render_check(log: Path) -> dict:
+    """The verdict ``fauna_video.py`` prints last (``[fauna_video] render_check=<json>``; fauna_clip.ClipCheck.result), or a
+    not-publishable one when the run printed none."""
     try:
-        ic = re.search(r"\[fauna_video\] image_change=([0-9.]+)", (base.OUT / "video.log").read_text(errors="replace"))
-    except OSError:
-        ic = None
-    if ic:
-        media["imageChange"] = float(ic.group(1))
-        # the robot walked but the picture did not change: the render does not show it (not a clip to show anyone)
-        if media.get("movedM", 0) >= fauna_common.MIN_DEMO_TRAVEL_M and media["imageChange"] < MIN_IMAGE_CHANGE:
-            errors.append(f"the robot walked {media['movedM']:.2f} m but the picture did not change (image change "
-                          f"{media['imageChange']:.2f}): the render does not follow the simulation")
-            media["videos"].pop("final", None)
+        found = re.findall(r"\[fauna_video\] render_check=(\{.*\})", log.read_text(errors="replace"))
+        return json.loads(found[-1]) if found else {"verdict": "no-render-check", "publishable": False}
+    except (OSError, ValueError):
+        return {"verdict": "no-render-check", "publishable": False}
 
 
 def demo_main(h: dict) -> int:
@@ -258,7 +263,8 @@ def demo_main(h: dict) -> int:
         _env_ov, agent_ov = split_overrides([o for o in str(h.get("overrides") or "").split() if o])
         record_video(h, summary, ck, cfg_path, work, py, plugin_args(h, work, agent_ov))
         media = summary["media"]
-        result.update(video=media["videos"].get("final"), errors=media["errors"], moved_m=media.get("movedM"), log=media.get("log"))
+        result.update(video=media["videos"].get("final"), errors=media["errors"], moved_m=media.get("movedM"), log=media.get("log"),
+                      renderCheck=media.get("renderCheck"))
         result["ok"] = bool(result["video"])
         if result["ok"] and h.get("media_s3"):
             base.upload_dir(work / "media" / "clips", str(h["media_s3"]).rstrip("/") + "/clips/")

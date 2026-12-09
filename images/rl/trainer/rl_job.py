@@ -851,7 +851,11 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    if hp().get("trainer") == "fauna_lab":              # Fauna Robotics' Sprout recipes: fauna-lab's own trainer
-        from fauna_job import main as fauna_main
-        raise SystemExit(fauna_main())
-    raise SystemExit(main())
+    # the job's trainer (robots_sim_contracts.trainers) names the module that runs it: this one for Isaac Lab's train.py,
+    # fauna_job.py for fauna-lab's trainers (the Sprout recipes)
+    import importlib
+
+    from robots_sim_contracts import trainers
+
+    job = trainers.TRAINERS[hp().get("trainer") or trainers.ISAACLAB]["job"]
+    raise SystemExit(main() if job == "rl_job" else importlib.import_module(job).main())

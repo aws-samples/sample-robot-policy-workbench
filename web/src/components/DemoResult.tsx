@@ -56,7 +56,8 @@ export default function DemoResult({ t, simulate, onSimulate, onRecordDemo }: { 
   const demo = t.demo;
   const recording = demo?.status === "running" || demo?.status === "waiting";
   const noClip = !urls.reel && !urls.final;
-  const canRecord = walking && t.status === "succeeded" && !!onRecordDemo;           // a clip is rendered on demand from the trained policy
+  // a clip is rendered on demand from the trained policy when the recipe's trainer supports it (the API's capabilities)
+  const canRecord = !!t.capabilities?.includes("demo") && t.status === "succeeded" && !!onRecordDemo;
   return (
     <Container header={<Header variant="h2"
       description={walking

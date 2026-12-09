@@ -677,7 +677,8 @@ RL_RECIPES.update({
 
 
 # Fauna Robotics Sprout recipes (trainer: fauna_lab; see fauna_recipes.py)
-from .fauna_recipes import FAUNA_RECIPES, fauna_overrides, is_fauna  # noqa: E402
+from .fauna_recipes import FAUNA_RECIPES, fauna_overrides  # noqa: E402
+from . import trainers  # noqa: E402
 
 RL_RECIPES.update(FAUNA_RECIPES)
 
@@ -795,7 +796,7 @@ def rl_model_doc(training: dict[str, Any], summary: dict[str, Any] | None, bundl
     control stack but by the simulator's robot adapter (``sim.policy.bundle``), so it has an interface block that
     says what command it tracks, not cameras."""
     r = RL_RECIPES[training["recipe"]]
-    fauna = r.get("trainer") == "fauna_lab"
+    fauna = trainers.bundle_format(r) == "fauna_deploy"        # a deploy bundle of fauna-lab, not a policy.pt bundle
     res = rl_result(summary or {}) or {}
     return {
         "name": training["modelName"], "display_name": training.get("displayName") or training["modelName"],
@@ -872,8 +873,8 @@ MAX_SWEEP = 12
 def rl_overrides(values: dict[str, Any] | None, recipe: str | None = None) -> list[str]:
     """Validated Hydra overrides ``key=value`` (sorted), or ValueError naming what is wrong. A recipe may allow more
     (``RL_RECIPES[recipe]["overrides"]``: its task's own settings)."""
-    if is_fauna(RL_RECIPES.get(recipe)):
-        return fauna_overrides(values, recipe)
+    if recipe in RL_RECIPES and trainers.override_style(RL_RECIPES[recipe]) == "paths":
+        return fauna_overrides(values, recipe)          # env./agent. config paths (the fauna-lab trainer)
     allowed = {**RL_OVERRIDES, **((RL_RECIPES.get(recipe) or {}).get("overrides") or {})}
     out = []
     for k, v in sorted((values or {}).items()):

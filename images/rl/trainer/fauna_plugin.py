@@ -170,10 +170,10 @@ class Pipeline:
         return max(pts, key=lambda p: (p.stat().st_mtime, int(re.sub(r"\D", "", p.stem))), default=None)
 
     def choose(self, checkpoint: str | Path) -> None:
-        p = Path(checkpoint).resolve()
-        if self.log_dir.resolve() not in p.parents or not re.fullmatch(r"model_\d+\.pt", p.name) or not p.is_file():
+        p, root = Path(checkpoint).resolve(), self.log_dir.resolve()   # the job's log_dir is a symlink to its work folder
+        if root not in p.parents or not re.fullmatch(r"model_\d+\.pt", p.name) or not p.is_file():
             raise PluginError(f"choose({checkpoint}): a model_<n>.pt under {self.log_dir}")
-        (self.log_dir / BEST_CHECKPOINT).write_text(str(p.relative_to(self.log_dir)))
+        (self.log_dir / BEST_CHECKPOINT).write_text(str(p.relative_to(root)))
         print(f"[plugin] chosen checkpoint: {p.name}", flush=True)
 
 

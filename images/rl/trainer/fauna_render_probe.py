@@ -58,7 +58,8 @@ CFG = yaml.safe_load(Path(args.config).read_text())
 EYE_OFF = (-1.0, -4.0, 1.6)          # the demo's pinned camera, from the robot's start (fauna_video.py)
 LOOK_OFF = (1.2, 0.0, 0.4)
 
-COMMAND_OVERRIDES = {
+# fauna_common's, on an image that has them (the probe also runs on older images, which lack them)
+COMMAND_OVERRIDES = getattr(fauna_common, "COMMAND_OVERRIDES", None) or {
     "commands.base_velocity.heading_command": False,
     "commands.base_velocity.resampling_time_range": (1.0e7, 1.0e7),
     "commands.base_velocity.rel_standing_envs": 0.0,

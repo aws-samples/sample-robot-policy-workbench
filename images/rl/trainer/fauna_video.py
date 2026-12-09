@@ -4,7 +4,9 @@
                                   [--component-*] [--agent-overrides JSON]
 
 ``run.py`` builds the runner with fauna-lab's own classes; a checkpoint of a candidate's own algorithm or critic only loads into the
-classes the training registered, so the runner here is built the way training, export and evaluation build theirs.
+classes the training registered, so the runner here is built the way training, export and evaluation build theirs. The robot is
+driven by the demo schedule (fauna_common.DEMO_SCHEDULE), the camera is pinned at its start, and every frame is checked against
+the physics (fauna_clip.py); the last line ``[fauna_video] render_check=<json>`` tells the job whether the clip may be shown.
 """
 import argparse
 import os
@@ -27,103 +29,77 @@ args, simulation_app = launch(parser)
 
 import json  # noqa: E402
 
+import numpy as np  # noqa: E402
 import torch  # noqa: E402
 
+import fauna_clip  # noqa: E402
 from fauna_lab.envs.config_overrides import apply_overrides  # noqa: E402
 from fauna_lab.envs.launchers import InferenceLauncher  # noqa: E402
-
-# the command term must not resample or follow a heading: the schedule below is the command (the evaluator does the same)
-COMMAND_OVERRIDES = {
-    "commands.base_velocity.heading_command": False,
-    "commands.base_velocity.resampling_time_range": (1.0e7, 1.0e7),
-    "commands.base_velocity.rel_standing_envs": 0.0,
-    "commands.base_velocity.rel_turning_envs": 0.0,
-    "commands.base_velocity.rel_lateral_envs": 0.0,
-    "commands.base_velocity.rel_forward_backward_envs": 0.0,
-}
 
 PLUGIN = fauna_common.load_plugin(args)
 _Base = fauna_common.launcher_class(InferenceLauncher, json.loads(args.agent_overrides), PLUGIN)
 
 
-def _has(cfg, path: str) -> bool:
-    obj = cfg
-    for part in path.split("."):
-        if not hasattr(obj, part):
-            return False
-        obj = getattr(obj, part)
-    return True
-
-
 class _Launcher(_Base):
     def _load_env_agent_cfg(self) -> None:
         super()._load_env_agent_cfg()
-        apply_overrides(self._env_cfg, {k: v for k, v in COMMAND_OVERRIDES.items() if _has(self._env_cfg, k)})
+        apply_overrides(self._env_cfg, {k: v for k, v in fauna_common.COMMAND_OVERRIDES.items()
+                                        if fauna_common.has_path(self._env_cfg, k)})
 
 
-def _fixed_camera(launcher) -> bool:
-    """fauna-lab's recorder moves its camera with the robot (eye and look-at are offsets from the robot's position every frame), so a
-    walking robot stays in the same place in the picture and the clip looks still. Pin the camera where it starts: the robot walks
-    across the frame. Replaces the frame source of the launcher's ``ClipRecorder``; changes nothing else."""
-    env = launcher._env.unwrapped
-    p0 = env.scene["robot"].data.root_pos_w[0].detach().cpu().tolist()
-    vis = [v for v in (getattr(env.sim, "visualizers", None) or [])
-           if getattr(v.cfg, "visualizer_type", None) == "kit" and hasattr(v, "render_rgb_array")]
-    recorders = [w.recorder for w in _wrappers(launcher._env) if hasattr(getattr(w, "recorder", None), "_frame_source")]
-    if not vis or not recorders:
-        print(f"[fauna_video] camera not pinned (visualizers {len(vis)}, recorders {len(recorders)}): it follows the robot", flush=True)
-        return False
-    eye = tuple(p0[i] + DEMO_CAMERA_EYE[i] for i in range(3))
-    look = tuple(p0[i] + DEMO_CAMERA_LOOKAT[i] for i in range(3))
-
-    import numpy as np
-
+# -- the parts of the clip check that need Isaac Sim (fauna_clip.pin_camera takes them as arguments) ---------------------------
+def _move_renderer_camera(eye, look, camera_path) -> None:
+    # headless, set_camera_view only re-poses the USD camera prim, which the Fabric-backed RTX renderer does not read
     from isaaclab_physx.renderers.kit_viewport_utils import set_kit_renderer_camera_view
 
-    def frame(_vis=vis[0]):
-        _vis.set_camera_view(eye, look)
-        # headless, set_camera_view only re-poses the USD camera prim, which the Fabric-backed RTX renderer does not read;
-        # this moves the renderer's camera too (as fauna-lab c2457d8's own kit_frame_source does)
-        set_kit_renderer_camera_view(eye=eye, target=look,
-                                     camera_prim_path=getattr(_vis, "_controlled_camera_path", None) or "/OmniverseKit_Persp")
-        img = _vis.render_rgb_array()
-        small = np.asarray(img)[::8, ::8, :3].astype(np.float32).mean(axis=2)          # how much the picture changes
-        if IMAGE["first"] is None:
-            IMAGE["first"] = small
-        else:
-            IMAGE["change"] = max(IMAGE["change"], float(np.abs(small - IMAGE["first"]).mean()))
-        return img
-    for rec in recorders:
-        rec._frame_source = frame
-    print(f"[fauna_video] camera pinned at {[round(x, 2) for x in eye]} looking at {[round(x, 2) for x in look]}", flush=True)
-    return True
+    set_kit_renderer_camera_view(eye=eye, target=look, camera_prim_path=camera_path)
 
 
-def _wrappers(env):
-    """The gym wrappers around the env, outermost first."""
-    out, cur = [], env
-    while cur is not None and len(out) < 20:
-        out.append(cur)
-        cur = getattr(cur, "env", None)
-    return out
+def _segmentation(render_product):
+    import omni.replicator.core as rep
+
+    annotator = rep.AnnotatorRegistry.get_annotator("instance_id_segmentation_fast", init_params={"colorize": False}, device="cpu")
+    annotator.attach([render_product])
+    return annotator
 
 
-# the largest change of the picture from its first frame (grey levels): with the camera pinned, a robot that walks changes it; a render
-# that does not follow the physics (the robot drawn in its first pose) does not
-IMAGE = {"first": None, "change": 0.0}
+def _read_segmentation(annotator):
+    d = annotator.get_data()
+    if not isinstance(d, dict):
+        return None, None
+    data = np.asarray(d.get("data"))
+    labels = (d.get("info") or {}).get("idToLabels")
+    return (data.reshape(data.shape[:2]) if data.ndim >= 2 else None), labels
 
-# where the fixed camera stands, from the robot's start: behind and to the side, high enough to see 2 m of walk and the turn
-DEMO_CAMERA_EYE = (-1.0, -4.0, 1.6)
-DEMO_CAMERA_LOOKAT = (1.2, 0.0, 0.4)
+
+def _intrinsics(stage):
+    def read(camera_path):
+        from pxr import UsdGeom
+
+        try:
+            c = UsdGeom.Camera(stage.GetPrimAtPath(camera_path))
+            return float(c.GetFocalLengthAttr().Get()), float(c.GetHorizontalApertureAttr().Get())
+        except Exception:  # noqa: BLE001 - no projection: the check then has no expected travel
+            return None
+    return read
+
+
+def _robot_root(env) -> str:
+    import re
+
+    root = str(env.scene["robot"].cfg.prim_path).replace("{ENV_REGEX_NS}", "/World/envs/env_0")
+    return re.sub(r"env_(\[\^/\]\+|\.\*)", "env_0", root)
 
 
 def main() -> None:
     launcher = _Launcher(load_config(args.config), checkpoint_path=args.load_model)
-    _fixed_camera(launcher)
+    env = launcher._env.unwrapped
+    check = fauna_clip.pin_camera(launcher, robot_root=_robot_root(env), move_renderer_camera=_move_renderer_camera,
+                                  segmentation=_segmentation, read_segmentation=_read_segmentation,
+                                  intrinsics=_intrinsics(env.sim.stage))
     num_steps = launcher.num_inference_steps
     if args.max_steps is not None:
         num_steps = args.max_steps * launcher.decimation_multiplier
-    env = launcher._env.unwrapped
     robot = env.scene["robot"]
     term = env.command_manager.get_term("base_velocity")
     command = term.vel_command_b if hasattr(term, "vel_command_b") else term.current_command     # a keyboard term in a viewer run
@@ -153,9 +129,12 @@ def main() -> None:
     if start is not None:                                         # how far the robot walked: a clip of a standing robot is a failure
         moved = float(torch.linalg.norm(robot.data.root_pos_w[0, :2] - start))
         print(f"[fauna_video] moved={moved:.2f} m in {step // mult} control steps", flush=True)
-    if IMAGE["first"] is not None:
-        print(f"[fauna_video] image_change={IMAGE['change']:.2f}", flush=True)
     launcher.terminate()
+    try:                                                          # a fault of the check must not lose the clip's report
+        result = check.result() if check is not None else {"verdict": "camera-not-pinned", "publishable": False}
+    except Exception as e:  # noqa: BLE001 - reported as a clip that could not be checked (not published)
+        result = {"verdict": "check-failed", "publishable": False, "error": repr(e)[:300]}
+    print(f"[fauna_video] render_check={json.dumps(result)}", flush=True)
 
 
 if __name__ == "__main__":

@@ -262,8 +262,17 @@ class TrainingStack(Stack):
         bucket.grant_read(role, "cache/deps/*")
         bucket.grant_put(role, "training/*")
         bucket.grant_delete(role, "training/*")          # the checkpoint sync mirrors pruned checkpoints
+        # the dev bench (infrastructure/scripts/dev_job.py): scripts read from dev/<run>/code/, results written to dev/<run>/out/
+        bucket.grant_read(role, "dev/*")
+        bucket.grant_put(role, "dev/*")
         role.add_to_policy(iam.PolicyStatement(actions=["s3:ListBucket"], resources=[bucket.bucket_arn],
-                                               conditions={"StringLike": {"s3:prefix": ["datasets/*", "training/*", "sources/*"]}}))
+                                               conditions={"StringLike": {"s3:prefix": ["datasets/*", "training/*", "sources/*",
+                                                                                        "dev/*"]}}))
+        # a dev-bench job started with --remote-debug (RemoteDebugConfig): Session Manager's channels into the container
+        role.add_to_policy(iam.PolicyStatement(
+            sid="RemoteDebugSessions",
+            actions=["ssmmessages:CreateControlChannel", "ssmmessages:CreateDataChannel", "ssmmessages:OpenControlChannel",
+                     "ssmmessages:OpenDataChannel"], resources=["*"]))
         repo.grant_pull(role)
         rl_repo.grant_pull(role)
         simvla_repo.grant_pull(role)

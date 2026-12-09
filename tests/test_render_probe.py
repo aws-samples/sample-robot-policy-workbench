@@ -103,14 +103,77 @@ def test_variant_command_passes_launcher_flags(tmp_path):
     assert cmd[cmd.index("--steps") + 1] == "120" and cmd[-3:] == ["--viz", "kit", "--kit_args=--/a=b"]
 
 
-def test_launcher_job_spec_runs_the_matrix_from_the_code_channel():
-    lp = _launcher()
-    spec = lp.job_spec(name="rs-probe-x", image="img@sha256:1", role="arn:role", bucket="b", run="x", instance="ml.g5.4xlarge",
-                       hp={"out_s3": "s3://b/training/_probe/x/out", "parallel": 2}, max_s=3600)
+def _dev_job():
+    spec = importlib.util.spec_from_file_location("dev_job", ROOT / "infrastructure" / "scripts" / "dev_job.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_dev_job_spec_runs_a_script_of_the_code_channel():
+    dj = _dev_job()
+    spec = dj.job_spec(name="rs-probe-x", image="img@sha256:1", role="arn:role", bucket="b", run="x",
+                       entry="fauna_render_probe_matrix.py", instance="ml.g5.4xlarge", hp={"parallel": 2}, max_s=3600,
+                       kind="probe")
     alg = spec["AlgorithmSpecification"]
-    assert alg["ContainerEntrypoint"][1] == "/opt/ml/input/data/code/fauna_render_probe_matrix.py"
+    assert alg["ContainerEntrypoint"] == ["/opt/isaaclab-venv/bin/python", "/opt/ml/input/data/code/fauna_render_probe_matrix.py"]
     assert spec["InputDataConfig"][0]["ChannelName"] == "code"
-    assert spec["InputDataConfig"][0]["DataSource"]["S3DataSource"]["S3Uri"] == "s3://b/training/_probe/x/code/"
-    assert spec["HyperParameters"] == {"out_s3": "s3://b/training/_probe/x/out", "parallel": "2"}
-    ids = [v["id"] for v in lp.DEFAULT_VARIANTS]
-    assert len(ids) == len(set(ids)) and "base-gpu" in ids and "sensor-gpu" in ids
+    assert spec["InputDataConfig"][0]["DataSource"]["S3DataSource"]["S3Uri"] == "s3://b/dev/x/code/"
+    assert spec["HyperParameters"] == {"out_s3": "s3://b/dev/x/out", "parallel": "2"}
+    assert "RemoteDebugConfig" not in spec and {"Key": "robots-sim:kind", "Value": "probe"} in spec["Tags"]
+    debug = dj.job_spec(name="n", image="i", role="r", bucket="b", run="x", entry="e.py", instance="t", hp={}, max_s=1,
+                        remote_debug=True)
+    assert debug["RemoteDebugConfig"] == {"EnableRemoteDebug": True}
+
+
+def test_dev_job_uploads_a_folder_without_caches(tmp_path):
+    dj = _dev_job()
+    (tmp_path / "pkg" / "__pycache__").mkdir(parents=True)
+    (tmp_path / "pkg" / "__pycache__" / "m.pyc").write_bytes(b"x")
+    (tmp_path / "pkg" / "m.py").write_text("x = 1\n")
+    (tmp_path / ".env").write_text("SECRET=1\n")
+    (tmp_path / "run.py").write_text("print(1)\n")
+    assert sorted(dj.folder_files(tmp_path)) == ["pkg/m.py", "run.py"]
+
+
+def test_the_probe_matrix_holds_the_demo_configuration():
+    ids = [v["id"] for v in _launcher().DEFAULT_VARIANTS]
+    assert len(ids) == len(set(ids)) and {"base-gpu", "sensor-gpu", "rcam-gpu"} <= set(ids)
+
+
+def test_robot_pixels_counts_only_prims_under_the_robot():
+    import numpy as np
+
+    seg = np.zeros((10, 10), dtype=np.int32)
+    seg[2:4, 2:6] = 3
+    seg[8:, 8:] = 4
+    labels = {"3": "/World/envs/env_0/Robot/base", "4": "/World/envs/env_0/Robot2/base", "0": "/World/ground"}
+    n, cx, cy = rc.robot_pixels(seg, labels, "/World/envs/env_0/Robot")
+    assert (n, cx, cy) == (8, 3.5, 2.5)                    # Robot2 is not the robot
+    assert rc.robot_pixels(seg, {}, "/World/envs/env_0/Robot") is None
+    assert rc.robot_pixels(seg, {"0": "/World/ground"}, "/World/envs/env_0/Robot") == (0, None, None)
+
+
+def test_a_walk_towards_the_camera_is_judged_by_the_track_error():
+    rows = _rows()
+    for r in rows:                                        # little travel in the picture, but the drawn robot is on the projection
+        r["proj"] = [400.0, 500.0 + r["i"] * 0.1]
+        r["cx"], r["cy"] = 410.0, 520.0 + r["i"] * 0.1
+    v = rc.verdict(rows)
+    assert v["expected_px"] < rc.MIN_EXPECTED_PX and v["verdict"] == "pass"
+    for r in rows[-10:]:                                  # ... and drawn far from it at the end: elsewhere
+        r["cx"] = 1200.0
+    assert rc.verdict(rows)["verdict"] == "robot-drawn-elsewhere"
+    assert "pass" in rc.PUBLISHABLE and "robot-drawn-frozen" not in rc.PUBLISHABLE
+
+
+def test_the_demo_clip_check_judges_rows_of_physics_and_pixels_only():
+    """The demo job's ClipCheck records no Fabric or USD poses; the verdict failed on them live (demo job ...-demo-a94)."""
+    import fauna_clip
+
+    check = fauna_clip.ClipCheck("/World/envs/env_0/Robot", EYE, LOOK, (F, HA))
+    for r in _rows():
+        row = check.add(r["phys"])
+        row.update(px=r["px"], cx=r["cx"], cy=r["cy"])
+    res = check.result()
+    assert res["verdict"] == "pass" and res["publishable"] and res["frames"] == 60

@@ -137,9 +137,6 @@ for _src, _name, _cfg, _task, _ck in (
         "instance_types": ["ml.g5.4xlarge", "ml.g7e.2xlarge", "ml.g7e.4xlarge"], "fauna_config": _cfg, "fauna_task": _task}
 
 
-def is_fauna(recipe: dict | None) -> bool:
-    return bool(recipe) and recipe.get("trainer") == "fauna_lab"
-
 
 def _check(path: str, spec: tuple, v: Any) -> Any:
     kind = spec[0]

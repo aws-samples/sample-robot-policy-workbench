@@ -62,7 +62,7 @@ sessions run end to end from the deployed API on the ECS fleet, and RL and fine-
 | F13 | Manipulation (§5.7): fixed-base arms (joint trajectories, cameras on any link), table-top scenes with tracked objects (ground truth + plane-2 placement), object-in-container scoring, a VLA control stack on the GPU (SmolVLA-PickOrange), the LeIsaac PickOrange benchmark ported to Isaac Sim 6.2, external package assets fetched with pinned hashes | `adapters.py: ArmAdapter`, `objects.py`, `controllers/{arm,policy_runner,smolvla}.py`, `body.py`, `policies.py`, `packages/{robots/so101,scenes/leisaac_kitchen_orange,tasks/pick_orange,controllers/smolvla}`, `assets.py` |
 | F15 | Models (§5.9): trained policies as packages (`packages/models/`, checkpoint pinned by commit + SHA-256, synced into each run); a control stack that runs a policy type loads the model the run names, so one stack is compared across models; models with their own runtime (SimVLA) behind a policy server the fleet starts for the run (openpi protocol); Control stacks and Models pages in the web app | `packages/models/`, `scripts/add_hf_model.py`, `controllers/{policy_runner,smolvla}.py`, `images/simvla/`, `web/src/views/{ControlStacksView,ModelsView}.tsx` |
 | F14 | LeRobot v3 datasets (§5.8): a converter job turns the scored episodes of finished runs (MCAP bag + ground-truth trace + verdict) into a LeRobot v3 dataset, every episode and frame labelled by ground truth; started from the API or the web app, runs on Fargate | `contracts/robots_sim_contracts/dataset.py`, `images/dataset/`, `api/robots_sim_api/datasets.py`, `web/src/views/DatasetsView.tsx` |
-| F16 | Model training (§5.10): SmolVLA fine-tuning on SageMaker from a dataset, smoke gate, held-out open-loop evaluation, registered as a model package | `api/robots_sim_api/trainings.py`, `images/train/` |
+| F16 | Model training (§5.10): SmolVLA fine-tuning on SageMaker from a dataset, smoke gate, held-out open-loop evaluation, registered as a model package | `api/robots_sim_api/trainings.py` (the stage machine and routes) with `training_store.py` (records, SageMaker backend), `training_requests.py` (request checks), `training_jobs.py` (job requests, instance types), `training_demo.py` (Record Demo), `training_views.py` (public record, media links); `images/train/` |
 | F17 | Reinforcement learning (§5.11): Isaac Lab recipes trained on SageMaker with progression reels, NVIDIA's pretrained policy as reference, evaluation episodes, a parity gate in Isaac Sim's policy runner, registration as firmware models; experts that record LeRobot datasets; multi-GPU, sweeps, Spot and resume | `images/rl/`, `contracts/robots_sim_contracts/{training,rl_robot}.py` |
 | F18 | Comparison: paired comparison of two runs and run suites (several policies or control stacks on the same seeded episodes) | `api/robots_sim_api/{runs,suites}.py`, web Compare and Suites pages |
 | F19 | Replay of a dataset in the simulator: recorded actions played open loop with the objects at each recorded start (§5.11) | `contracts/robots_sim_contracts/replay.py`, `policies.py: RecordedPolicy`, `controllers/policy_runner.py` |
@@ -1212,6 +1212,17 @@ flowchart LR
   robot package (`rl_robot.arm_spec`: USD, joints, drive, articulation settings, the gripper's per-kg effort rule) and
   the SO-101 lift reads the seat, cube, noise, lift height and the arm's start pose from `scenes/so101_table_lift` and
   `tasks/lift_cube` (`packages.arm_start_pose`, also applied by the simulator's reset). The job downloads those packages.
+- **Trainers and what they support** (`contracts/robots_sim_contracts/trainers.py`): an RL recipe names its trainer
+  (`trainer`; Isaac Lab's `train.py` when absent, `fauna_lab` for the Sprout recipes, §5.15) and each trainer declares its
+  capabilities: `resume` (`resumeFrom`), `spot`, `spot_with_resume`, `init_from` (`initFrom`), `wall_clock_cut`
+  (`trainWallMin`), `plugins` (`component`, with the plugin engine its manifest must name), `clip` (`video`), `demo` (Record
+  Demo), `shipped_reference`, `reel`; a recipe that exports a shipped checkpoint loses those that need a training. Isaac Lab:
+  `resume`, `spot`, `spot_with_resume`, `reel`. fauna-lab: `resume`, `spot`, `init_from`, `wall_clock_cut`, `plugins`, `clip`,
+  `demo`, `shipped_reference`. The API checks a request against them (one message per option: "recipe X does not take
+  'field'"), lists them per recipe (`GET /v1/training/recipes`: `trainer`, `capabilities`, `pluginEngine`) and per training
+  (`capabilities`, which the web page uses to offer Record Demo); the job's hyperparameters, the bundle files a finished job
+  must publish and the override grammar come from the trainer too, and `rl_job.py` hands the job to the trainer's module
+  (`fauna_job.py` for fauna-lab).
 - **Training service, shared with fine-tuning:**
   - *Capacity*: a stage falls back along the recipe's instance types (same GPU count) on quota or capacity errors,
     moves after 15 minutes in `Starting` (`-a2`, `-a3` job names), and waits (`status: waiting`) when none is free.
@@ -1289,6 +1300,16 @@ flowchart LR
 
 **Sprout recipes.** The Sprout's walking policies are RL recipes too (`trainer: fauna_lab`, §5.15): a job of this image that
 runs fauna-lab's trainers instead of Isaac Lab's `train.py` and registers a deploy bundle instead of a `policy.pt` bundle.
+
+**Dev bench.** `infrastructure/scripts/dev_job.py` runs scripts from a local folder inside the deployed RL image without a
+rebuild: the files go to `s3://<data bucket>/dev/<run>/code/` as the job's `code` input channel, the job's entry point is
+overridden (`ContainerEntrypoint`) to run one of them with the image's Isaac Lab Python, and the script writes its results to
+`dev/<run>/out/` (hyperparameter `out_s3`) as it goes; the training role may read and write `dev/*`. `--remote-debug` sets the
+job's `RemoteDebugConfig` (the role has the Session Manager channel actions) and `dev_job.py shell <job>` opens a shell in the
+container; `--hold-s` keeps a job alive after its script. `infrastructure/scripts/render_probe.py` is built on it: a matrix of
+capture variants of the Sprout clip, each its own Isaac Lab process (Kit settings are fixed at start), two to four at a time
+on one GPU, each measured frame by frame (physics, Fabric and USD poses, and the robot's pixels in an instance-id segmentation
+of the rendered frame; `images/rl/trainer/fauna_render_probe*.py`, `fauna_render_check.py`).
 
 ### 5.12 The control loop: strands-robots `Robot.run`
 
@@ -1554,7 +1575,7 @@ installs the packages Isaac Lab's venv lacks at fauna-lab's locked versions, and
   (`env.rewards.<term>.weight`, push, commands, curriculum), runner paths (`agent.algorithm.*`, `agent.actor_critic.*`) as
   numbers, integers, booleans, `[low, high]` pairs, integer lists and enumerated strings. Terminations, the evaluation and the
   robot are not offered.
-- **The job** (`images/rl/trainer/fauna_job.py`, chosen by `rl_job.py` for `trainer: fauna_lab`): fauna-lab's `train.py`
+- **The job** (`images/rl/trainer/fauna_job.py`, the `fauna_lab` trainer's module, §5.11): fauna-lab's `train.py`
   through `fauna_train.py` (which also applies the runner overrides, for which fauna-lab has no flag), export of the newest
   checkpoint to a **deploy bundle** (`policy.onnx`, `settings.json`, `metadata.json`), validation by fauna-lab's validator and by
   `fauna_runtime.load_bundle`, then the evaluation below. Same `[metrics]` lines, SUMMARY.json and smoke gate as §5.11. Spot and
@@ -1570,6 +1591,19 @@ installs the packages Isaac Lab's venv lacks at fauna-lab's locked versions, and
   exported **graph** is run through `fauna_runtime` and its `actions` output steps the environment, as fauna-lab's `run.py`
   steps it with the wrapper's. `tracking_score` is the share of steps within tolerance, zero after a fall. The result is in the
   job's SUMMARY.json (`evaluation.ours`, with per-episode values) and in the training's `media.evaluation`.
+- **The clip** (`images/rl/trainer/fauna_video.py`, `fauna_clip.py`, `fauna_render_check.py`): one 10 s clip
+  (`media/clips/walk.mp4`) of the policy, with `video: true` at training time, for the shipped examples, or afterwards with
+  **Record Demo** (`POST /v1/trainings/{id}/demo`, `{force: true}` to record again: a separate SageMaker job, stage `demo`, that
+  plays the training's newest checkpoint with its plugin and overrides and attaches the clip; a failed demo never changes the
+  training's status). The robot follows a fixed command schedule (stand, walk, turn, step sideways), simulated on `cuda:0`, and
+  is filmed by fauna-lab's recorder from a camera pinned behind and beside its start. Headless, the camera's USD prim and the
+  renderer's own camera are both moved (`set_kit_renderer_camera_view`): moving the prim alone leaves the renderer looking
+  elsewhere. Every frame is checked: an instance-id segmentation of the same render product gives the robot's pixels, and their
+  centroid is compared with the projection of the simulated root position (`fauna_render_check.verdict`). The clip is
+  published only when the renderer drew the robot where the physics put it (`pass`), or when the policy itself does not walk
+  (`robot-did-not-walk`, shown as it is); otherwise the media's errors give the verdict and the clip is dropped. The verdict
+  is kept in `media.renderCheck`. On the CPU the headless viewport is not updated (the robot stays in its first pose), which
+  is why the clip is simulated on the GPU.
 - **Plugins** (`images/rl/trainer/fauna_plugin.py`): a pushed component (`kind: recipe`, `engine: fauna_lab`) adds code to the vendor's
   trainer through an `api` object the platform owns: `register(api, params)` adds algorithms, actor-critics, hooks, environment
   patches or a replacement rollout engine, and `train(ctx, params)` replaces the single training session by the plugin's own
