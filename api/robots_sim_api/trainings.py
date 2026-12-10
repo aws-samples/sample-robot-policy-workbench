@@ -33,7 +33,7 @@ from typing import Any
 from robots_sim_contracts import trainers
 from robots_sim_contracts.dataset import DATASET_ITEM, DATASET_PREFIX, features_summary
 from robots_sim_contracts.training import (HUB_STAGE_INSTANCE, RECIPES, RL_BUNDLE_FILES, FAUNA_BUNDLE_FILES,
-                                           RL_RECIPES, MAX_SWEEP, capacity_error, expert_dataset_item, is_rl,
+                                           RL_RECIPES, capacity_error, expert_dataset_item, is_rl,
                                            rl_media, rl_model_doc, rl_result, rl_smoke_gate, TRAINING_ITEM,
                                            checkpoint_prefix, estimate_hours, held_out_result, job_name,
                                            parse_job_name, published_prefix, smoke_gate, trained_model_doc,
@@ -50,7 +50,7 @@ from .training_demo import (DEMO_MAX_ATTEMPTS_KEPT, DEMO_MAX_MOVES, DEMO_MAX_RUN
                             _media_root, _start_demo, advance_demo, start_demo)
 from .training_jobs import (CAPACITY_FALLBACK_S, SMOKE_MAX_S, STAGE_MAX_S, _busy_types, _chain, _chain_free, _hps,  # noqa: F401
                             _rl_hps, _rl_spec, _spec, _staged, _stuck_on_capacity, _time_limit)
-from .training_requests import (MAX_EVAL_EPISODES, MAX_RECORD_EPISODES, SFT_SWEEP_KEYS, _BackendText, _capped_hours,  # noqa: F401
+from .training_requests import (MAX_EVAL_EPISODES, MAX_RECORD_EPISODES, _BackendText, _capped_hours,  # noqa: F401
                                 _evaluate_spec, _rl_init_from, _init_from, _instance_types, _model_name, _validate,
                                 _validate_rl, heldout_ids, init_capable, recipes_view)
 from .training_store import (DATASET_PREFIX_S3, JobExists, SageMakerBackend, StubTrainingBackend, TrainingBackend,  # noqa: F401
@@ -648,50 +648,6 @@ def create_training(store: RunStore, backend: TrainingBackend, payload: Any, *, 
     return _public(_start(store, backend, t, first), backend)
 
 
-def create_sweep(store: RunStore, backend: TrainingBackend, payload: Any, *, user: str) -> dict[str, Any]:
-    """A sweep (design §5.11): several RL training jobs of one recipe that differ only in their seed and/or the
-    allowed hyperparameters. ``{recipe, modelName (a prefix), base: {...a training request...}, seeds: [..],
-    grid: {"agent.algorithm.learning_rate": [3e-4, 1e-3], ...}}`` -> one training per combination, named
-    ``<prefix>_<n>``. They wait (status ``waiting``) and start one at a time per instance type as the quota frees up
-    (``start_waiting``); each is an ordinary training job with its own smoke test and model."""
-    import itertools
-
-    recipe = str((payload or {}).get("recipe") or "") if isinstance(payload, dict) else ""
-    if recipe not in RL_RECIPES and recipe not in RECIPES:
-        raise ApiError(400, "a sweep needs a 'recipe'")
-    rl = is_rl(recipe)
-    seeds = payload.get("seeds") or [None]
-    grid = payload.get("grid") or {}
-    if not rl:
-        # a fine-tuning sweep varies the request's own settings (design §5.11): the trainer's seed is fixed
-        if payload.get("seeds") or set(grid) - SFT_SWEEP_KEYS:
-            raise ApiError(400, f"a fine-tuning sweep varies {sorted(SFT_SWEEP_KEYS)} only (no seeds)")
-    if not isinstance(seeds, list) or not isinstance(grid, dict) or not all(isinstance(v, list) and v for v in grid.values()):
-        raise ApiError(400, "'seeds' must be a list and 'grid' an object of non-empty lists")
-    combos = [(seed, dict(zip(grid, vals))) for seed in seeds for vals in itertools.product(*grid.values())]
-    if not 1 <= len(combos) <= MAX_SWEEP:
-        raise ApiError(400, f"a sweep has {len(combos)} combinations; at most {MAX_SWEEP}")
-    prefix = str(payload.get("modelName") or "").strip()
-    base = {k: v for k, v in payload.items() if k not in ("seeds", "grid", "modelName")}
-    reqs = []
-    for n, (seed, hp) in enumerate(combos, 1):
-        if rl:
-            body = {**base, "modelName": f"{prefix}_{n}", "hyperparameters": {**(base.get("hyperparameters") or {}), **hp},
-                    **({"seed": seed} if seed is not None else {})}
-        else:
-            body = {**base, "modelName": f"{prefix}_{n}", **hp}
-        reqs.append(_validate(store, backend, body))          # all or nothing: every combination is valid first
-    sweep = time.strftime("%Y%m%d-%H%M%S-", time.gmtime()) + uuid.uuid4().hex[:4]
-    now = _now_iso()
-    for n, req in enumerate(reqs, 1):
-        tid = f"{sweep}-{n:02d}"
-        store.put({"runId": _key(tid), "itemId": TRAINING_ITEM, "trainingId": tid, **req, "status": "waiting",
-                   "stage": None, "stages": {}, "mode": backend.mode, "createdAt": now, "updatedAt": now,
-                   **isolation.stamp(user), "prefix": training_s3_prefix(tid), "sweepId": sweep, "sweepIndex": n})
-    start_waiting(store, backend)
-    return {"sweepId": sweep, "trainings": [_public(_get(store, f"{sweep}-{n:02d}"), backend) for n in range(1, len(reqs) + 1)]}
-
-
 def start_waiting(store: RunStore, backend: TrainingBackend) -> list[str]:
     """Start waiting training jobs (oldest first) on an instance type no active job holds: the account's quota is one
     instance per type, so a second job of a type would fail with ResourceLimitExceeded. A waiting job tries its
@@ -733,7 +689,7 @@ def start_waiting(store: RunStore, backend: TrainingBackend) -> list[str]:
 
 def list_trainings(store: RunStore, backend: TrainingBackend, limit: int = 50, visible=None) -> list[dict[str, Any]]:
     try:
-        start_waiting(store, backend)              # a missed event must not leave a sweep waiting for ever
+        start_waiting(store, backend)              # a missed event must not leave a job waiting for ever
     except Exception as e:  # noqa: BLE001
         print(f"[trainings] start_waiting: {e!r}", flush=True)
     items = sorted(isolation.keep((to_json_safe(i) for i in store.list_items(TRAINING_ITEM)), visible),
@@ -828,7 +784,6 @@ def register_routes(router: Router, store: RunStore, backend: TrainingBackend, a
 
     router.add("GET", f"{prefix}/training/recipes", lambda req: {"items": recipes_view(backend), "mode": backend.mode})
     router.add("POST", f"{prefix}/trainings", lambda req: (202, create_training(store, backend, req.body, user=req.user)))
-    router.add("POST", f"{prefix}/training-sweeps", lambda req: (202, create_sweep(store, backend, req.body, user=req.user)))
     router.add("GET", f"{prefix}/trainings",
                lambda req: {"items": list_trainings(store, backend, min(int(req.query.get("limit", 50)), 200),
                                                     visible=isolation.predicate(req, "training", "trainingId"))})

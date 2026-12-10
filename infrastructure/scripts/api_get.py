@@ -3,7 +3,7 @@
 end, like the other scripts).
 
     api_get.py /v1/trainings/<id>/transfer
-    api_get.py /v1/training-sweeps --post '{"recipe": "smolvla_base", ...}'
+    api_get.py /v1/trainings --post '{"recipe": "smolvla_base", ...}'
 """
 from __future__ import annotations
 

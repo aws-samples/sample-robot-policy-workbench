@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 
 export interface Route {
-  section: "scenes" | "robots" | "stacks" | "models" | "simulation" | "datasets" | "training" | "compare" | "demos" | "suites" | "sweeps";
+  section: "scenes" | "robots" | "stacks" | "models" | "simulation" | "datasets" | "training" | "compare" | "suites";
   runId?: string;
   /** a scene or robot package name, or a dataset id: its detail page */
   itemId?: string;
@@ -15,7 +15,7 @@ export interface Route {
 export function parse(hash: string): Route {
   const [path, qs] = hash.replace(/^#/, "").split("?");
   const parts = path.split("/").filter(Boolean);
-  const section = (["scenes", "robots", "stacks", "models", "simulation", "datasets", "training", "compare", "demos", "suites", "sweeps"].includes(parts[0]) ? parts[0] : "scenes") as Route["section"];
+  const section = (["scenes", "robots", "stacks", "models", "simulation", "datasets", "training", "compare", "suites"].includes(parts[0]) ? parts[0] : "scenes") as Route["section"];
   return {
     section,
     runId: section === "simulation" ? parts[1] : undefined,

@@ -7,9 +7,7 @@ import { go, useRoute } from "./nav";
 import CompareView from "./views/CompareView";
 import ControlStacksView from "./views/ControlStacksView";
 import DatasetsView from "./views/DatasetsView";
-import DemosView from "./views/DemosView";
 import SuitesView from "./views/SuitesView";
-import SweepsView from "./views/SweepsView";
 import ModelsView from "./views/ModelsView";
 import RobotsView from "./views/RobotsView";
 import ScenesView from "./views/ScenesView";
@@ -62,10 +60,6 @@ export default function App() {
                 { type: "link", text: "Compare runs", href: "#/compare" },
                 { type: "link", text: "Run suites", href: "#/suites" },
                 { type: "link", text: "Training", href: "#/training" },
-                { type: "link", text: "Training sweeps", href: "#/sweeps" },
-              ] },
-              { type: "section-group", title: "Demos", items: [
-                { type: "link", text: "Watch it learn", href: "#/demos" },
               ] },
             ]}
           />
@@ -76,9 +70,7 @@ export default function App() {
             : route.section === "models" ? <ModelsView itemId={route.itemId} />
             : route.section === "simulation" ? <SimulationView route={route} />
             : route.section === "compare" ? <CompareView query={route.query} />
-            : route.section === "demos" ? <DemosView />
             : route.section === "suites" ? <SuitesView itemId={route.itemId} />
-            : route.section === "sweeps" ? <SweepsView sweepId={route.itemId} />
             : route.section === "datasets" ? <DatasetsView itemId={route.itemId} query={route.query} />
             : route.section === "training" ? <TrainingView itemId={route.itemId} query={route.query} /> : <ScenesView itemId={route.itemId} />
         }</ViewErrorBoundary>}

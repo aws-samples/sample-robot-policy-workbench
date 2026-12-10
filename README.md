@@ -176,14 +176,10 @@ control stack), each pinned to its weights: published on Hugging Face or trained
 interface, the reported result. Starting a run with a model runs the same stack, robot, scene, task and seed with other weights,
 so models are compared on the same episodes ([design.md §5.9](docs/design.md#59-models-one-control-stack-swappable-policies)).
 
-**Demos.** One-click RL demos: each card trains a classic Isaac Lab task on SageMaker and opens its training page,
-with the progression reel, ours against NVIDIA's pretrained policy on the same episodes, time and cost. A card notes a
-recipe's limitation where there is one.
-
 **Training.** Fine-tuning and RL jobs: new job, list, and a job page with monitoring (charts, health findings,
 logs), the parity table of a locomotion policy, cost, **Continue training** for a finished RL job, **Simulate
 with this model**, and the **transfer report**: what each policy showed in Isaac Lab next to its robots-sim runs and
-suites (for an expert, the replays of its demonstrations). The Models page shows every model's robots-sim result. **Sweeps** start a set of jobs over seeds and one setting and overlay their curves.
+suites (for an expert, the replays of its demonstrations). The Models page shows every model's robots-sim result.
 
 **Simulation:**
 - **New run:** pick robot → control stack → scene → task, then the number of episodes (1–20) and an optional
@@ -326,7 +322,7 @@ default `build_images.sh` builds only the fleet images; build these too:
 
 ```bash
 cd infrastructure/cdk && cdk deploy RobotsSimTraining -c account=<account-id> -c region=eu-west-2 && cd ../..
-IMAGES="train rl" infrastructure/scripts/build_images.sh    # fine-tuning (≈ 13 GB) and Isaac Lab RL (Watch it learn, legged robots, experts)
+IMAGES="train rl" infrastructure/scripts/build_images.sh    # fine-tuning (≈ 13 GB) and Isaac Lab RL (legged robots, experts)
 IMAGES=simvla infrastructure/scripts/build_images.sh        # optional: SimVLA training and its policy server (after train)
 ```
 
@@ -489,7 +485,7 @@ first, cached by the block's hash, and evaluates the trained model.
   only starts or looks at the candidate's training. An agent whose shell ends commands after a time limit runs
   `evaluate.sh` again until the exit code is not 76.
 
-`examples/autoresearch/search.py` drives a small search the way an autonomous researcher does. Details:
+The AI Researcher drives these experiments (`integrations/autoresearch`, demo projects in `integrations/demos`). Details:
 [docs/design.md §5.13](docs/design.md#513-components-bundles-and-experiments) and §5.14 (the AI Researcher extension).
 
 ---
@@ -618,9 +614,8 @@ cd ../.. && IMAGES=train infrastructure/scripts/build_images.sh
 | `GET /v1/trainings/{id}/logs?stage=&limit=` | the job's log tail (progress bars left out) |
 | `POST /v1/trainings/{id}/cancel`, `DELETE /v1/trainings/{id}` | stop the current job; delete a finished one with its checkpoints and its model |
 
-**Reinforcement learning.** Next to fine-tuning, a training job can **train a policy with RL in Isaac Lab**: demo
-tasks (Cartpole, Ant, Humanoid, Franka reach, Cartpole from pixels, Shadow-hand reorientation, ANYmal-D on rough
-terrain), locomotion policies for robots-sim's legged robots (`isaaclab_spot_flat`, `_go2_flat`, `_h1_flat`), and
+**Reinforcement learning.** Next to fine-tuning, a training job can **train a policy with RL in Isaac Lab**:
+locomotion policies for robots-sim's legged robots (`isaaclab_spot_flat`, `_go2_flat`, `_h1_flat`, `_go2_rough`), and
 demonstrations of the SO-101 lifting a cube, recorded by a PPO expert (`isaaclab_so101_lift`) or a scripted grasp
 (`isaaclab_so101_lift_scripted`, no training). Each job plays NVIDIA's pretrained policy on the same evaluation
 episodes, records a progression reel, and a locomotion policy passes a parity gate in Isaac Sim's policy runner before
@@ -800,7 +795,7 @@ Instance-level debugging: `infrastructure/scripts/ssm_run.sh <instance-id> - <<<
 | `images/sim/` | Isaac Sim 6.2 sim app: robot adapters, sensor models, ROS I/O, simulator control, observer, health |
 | `images/control/` | ROS 2 Jazzy control image: supervisor, Nav2 bring-up, controllers (`nav2_waypoints`, `fm_agent`, `policy_runner` for every arm policy, `component_controller`), the strands-robots body and clock (`body.py`), policies (`policies.py`), the component loader |
 | `client/` | `rs`: command line and Python SDK (runs, suites, components, datasets, training, experiments, the MuJoCo laptop tier) |
-| `examples/` | components (policies, a control stack, a trainer and the privileged pick-and-place expert, from folders) and an autoresearch project with a scripted search |
+| `examples/` | components (policies, a control stack, a trainer and the privileged pick-and-place expert, from folders) and `sdk_walkthrough.py` (the rs SDK in a script) |
 | `integrations/autoresearch/` | the domain extension for sample-aws-autoresearch: manifest template, skill, and `build.py`, which packages them with the `rs` wheels for a deployment |
 | `images/runner/` | episode lifecycle, simulator-control client, reporter, package fetcher (init container), robot-side plane-1 bridge |
 | `images/dataset/` | converter job: MCAP bags + ground-truth traces → LeRobot v3 datasets, and the Hugging Face importer (Fargate, no GPU) |
@@ -808,15 +803,15 @@ Instance-level debugging: `infrastructure/scripts/ssm_run.sh <instance-id> - <<<
 | `images/rl/` | SageMaker RL image: Isaac Lab 3.0 job driver, evaluator, expert recorder, parity check, robots-sim's Isaac Lab tasks |
 | `images/simvla/` | SimVLA (pinned commit) with robots-sim's LeRobot bridge: its SageMaker training entrypoint and its policy server |
 | `images/common/` | shared CycloneDDS loopback profile, `zenoh-bridge-ros2dds` installer (pinned) |
-| `api/` | HTTP API (Lambda): catalog, runs, suites, comparison, chat, live view, datasets, trainings and sweeps, stopped-task and training-job watcher |
-| `web/` | web app (React 18 + Cloudscape): Scenes, Robots, Control stacks, Models, Simulation, Suites, Datasets, Training, Sweeps, Demos, chat |
+| `api/` | HTTP API (Lambda): catalog, runs, suites, comparison, chat, live view, datasets, trainings, stopped-task and training-job watcher |
+| `web/` | web app (React 18 + Cloudscape): Scenes, Robots, Control stacks, Models, Simulation, Compare, Suites, Datasets, Training, chat |
 | `infrastructure/cdk/` | CDK app: `RobotsSimPlatform`, `RobotsSimFleet` and `RobotsSimTraining` stacks |
 | `infrastructure/ami/` | NVIDIA driver pin for the GPU hosts (595.58.03) |
 | `infrastructure/compose/` | docker compose for a single GPU dev box |
 | `infrastructure/scripts/` | publish packages, build images, `install_policies.py` (train the legged robots' policies after deployment), smoke and chat tests, RL and suite tests (`rl_training_test.py`, `run_compare.py`, `api_get.py`), `cleanup.py`, `warm_fleet.py`, `make_replay.py`, SSM and dev-box helpers (`ssm_run.sh`, `push_code.sh`), the dev bench (`dev_job.py`: scripts run inside the deployed RL image without a rebuild) and the render probe of the Sprout clip (`render_probe.py`), the standalone check |
 | `scripts/` | `new_package.py` (scaffold a package), `validate_packages.py` (check packages), `add_hf_model.py` (a Hub checkpoint as a model package), `make_policy_bundle.py`, `fetch_assets.py`, `bridge_check.py`, `check_final_state.py` (documents describe the current state), `check_secrets.py` (secret scan against `.secrets.baseline`), `add_user.sh` |
 | `tests/` | offline tests (`python -m pytest`); `tests/fixtures/` holds a placeholder model package, not a policy |
-| `docs/` | `design.md` (architecture, as built), `demos.md` (demo runbook and measurements), `extending.md` (adding scenes, robots, control stacks), `standalone.md` (control stack on its own), `security-review.md`, `ROADMAP.md` (what could come next), `autoresearch-integration-plan.md` (the AI Researcher integration and its PickOrange demo), `blog-post.md` and `demo-walkthrough.md` (the launch post draft and the steps and screenshots of its demos), `architecture.drawio` + `.png` (the architecture diagram) |
+| `docs/` | `design.md` (architecture, as built), `extending.md` (adding scenes, robots, control stacks), `standalone.md` (control stack on its own), `architecture.drawio` + `.png` (the architecture diagram) |
 
 ---
 

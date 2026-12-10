@@ -482,8 +482,6 @@ export interface RlRecipe {
   robot: string | null;
   licence: { class: string; url: string; requires_accept: boolean; summary: string };
   defaults: { iterations: number; num_envs: number; seed: number };
-  /** the demo it belongs to (design §5.11): "D1" = Watch it learn */
-  demo?: string | null;
   reference?: string | null;
   /** a limitation to show with the recipe (e.g. "Isaac Lab only") */
   note?: string | null;
@@ -598,14 +596,13 @@ export interface Training {
   /** an RL training: what its recipe's trainer supports (robots_sim_contracts.trainers), e.g. "demo", "clip", "reel" */
   capabilities?: string[];
   demo?: TrainingDemo;
-  /** a fine-tuning job on the first N episodes of its dataset (data-size sweep), with a fixed held-out set */
+  /** a fine-tuning job on the first N episodes of its dataset (a data-size study), with a fixed held-out set */
   datasetEpisodes?: number;
   heldoutEpisodes?: number[];
   /** the robots-sim run started when the job succeeded (request ``evaluate``) */
   evaluate?: { scene: string; task: string; episodes: number; seed: number; controller?: string; params?: Record<string, string> };
   evaluationRunId?: string;
   evaluationError?: string;
-  sweepId?: string;
   recipe: string;
   policyType: string;
   /** "rl": an Isaac Lab reinforcement-learning job (no dataset, batch or chunk); "component": a recipe from a folder,

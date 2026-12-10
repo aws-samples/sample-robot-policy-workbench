@@ -1036,7 +1036,7 @@ def control_of(header: dict[str, Any]) -> dict[str, Any] | None:
 
 
 # simulated seconds per wall second of a MuJoCo run whose LeRobot model infers on the CPU (a conservative upper bound,
-# so the estimate stays an upper bound; measured: docs/demos.md), and on the GPU host
+# so the estimate stays an upper bound), and on the GPU host
 MUJOCO_VLA_RTF = 0.1
 MUJOCO_VLA_GPU_RTF = 0.8         # measured 1.58 (SmolVLA on a T4, EGL cameras: 76 s per 120 s episode)
 

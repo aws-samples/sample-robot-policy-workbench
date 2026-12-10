@@ -489,7 +489,8 @@ export default function TrainingView({ itemId, query }: { itemId?: string; query
     if (showForm) api.listDatasets(200).then(setDatasets).catch((e) => setError(errText(e)));
   }, [itemId, showForm, showRl]);
   const vlaRecipes = useMemo(() => (recipes?.items ?? []).filter((r): r is TrainingRecipe => !("kind" in r)), [recipes]);
-  const rlRecipes = useMemo(() => (recipes?.items ?? []).filter((r): r is RlRecipe => "kind" in r), [recipes]);
+  // a recipe without a robot (the Cartpole pipeline test) trains no model a run can load: not offered here
+  const rlRecipes = useMemo(() => (recipes?.items ?? []).filter((r): r is RlRecipe => "kind" in r && (r as RlRecipe).kind === "rl" && (r as RlRecipe).robot != null), [recipes]);
   const policyRecipes = useMemo(() => vlaRecipes.filter((r) => !query?.get("policy") || r.policy_type === query.get("policy")),
     [vlaRecipes, query]);
   if (itemId) return <TrainingDetail id={itemId} catalog={catalog} />;

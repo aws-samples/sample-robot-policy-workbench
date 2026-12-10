@@ -351,17 +351,17 @@ def test_expert_recipe_records_demonstrations_and_registers_a_dataset(renv):
         "S3Uri"] == f"s3://data/datasets/{dsid}/dataset/"
 
 
-# ----------------------------------------------------------------------------- multi-GPU, sweeps
+# ----------------------------------------------------------------------------- multi-GPU, queueing
 
 
-class SweepSageMaker(RlSageMaker):
+class MultiGpuSageMaker(RlSageMaker):
     def config(self):
         return {**super().config(), "instanceTypes": ["ml.g7e.2xlarge", "ml.g7e.4xlarge", "ml.g7e.12xlarge", "ml.g6.12xlarge"]}
 
 
 def test_multi_gpu_and_hyperparameters(renv):
     app, store, _ = renv
-    sm = SweepSageMaker()
+    sm = MultiGpuSageMaker()
     from robots_sim_api.app import build_app
     app = build_app(store, FakeLauncher(), ArtifactStore(None), training=sm)
     body = {**REQ, "modelName": "spot_mgpu", "instanceType": "ml.g6.12xlarge", "smoke": False,
@@ -375,17 +375,19 @@ def test_multi_gpu_and_hyperparameters(renv):
         assert code == 400 and "hyperparameters" in err["error"]
 
 
-def test_a_sweep_runs_one_job_per_instance_type_at_a_time(renv):
+def test_jobs_run_one_per_instance_type_at_a_time(renv):
     _, store, _ = renv
-    sm = SweepSageMaker()
+    sm = MultiGpuSageMaker()
     from robots_sim_api.app import build_app
     app = build_app(store, FakeLauncher(), ArtifactStore(None), training=sm)
-    code, sw = call(app, "POST", "/v1/training-sweeps", {
-        "recipe": "isaaclab_spot_flat", "modelName": "spot_sweep", "acceptLicence": True, "iterations": 500, "smoke": False,
-        "seeds": [1, 2], "grid": {"agent.algorithm.learning_rate": [3e-4, 1e-3]}})
-    assert code == 202, sw
-    ts = sw["trainings"]
-    assert len(ts) == 4 and [t["modelName"] for t in ts] == [f"spot_sweep_{i}" for i in range(1, 5)]
+    ts = []
+    for n, (seed, lr) in enumerate(((1, 3e-4), (1, 1e-3), (2, 3e-4), (2, 1e-3)), 1):
+        code, t = call(app, "POST", "/v1/trainings", {
+            "recipe": "isaaclab_spot_flat", "modelName": f"spot_q_{n}", "acceptLicence": True, "iterations": 500,
+            "smoke": False, "seed": seed, "hyperparameters": {"agent.algorithm.learning_rate": lr}})
+        assert code == 202, t
+        ts.append(t)
+    ts = [call(app, "GET", f"/v1/trainings/{t['trainingId']}")[1] for t in ts]
     # one job per instance type; the second takes the recipe's next single-GPU type (capacity fallback)
     assert [t["status"] for t in ts] == ["running", "running", "waiting", "waiting"]
     assert [t["instanceType"] for t in ts[:2]] == ["ml.g7e.2xlarge", "ml.g7e.4xlarge"]
@@ -393,14 +395,16 @@ def test_a_sweep_runs_one_job_per_instance_type_at_a_time(renv):
     assert first["seed"] == "1" and first["overrides"] == "agent.algorithm.learning_rate=0.0003"
     # the first fails: the next starts on the freed instance type
     trainings.on_job_event(store, sm, sm.finish(job_name(ts[0]["trainingId"], "train"), status="Failed"))
-    _, d = call(app, "GET", f"/v1/trainings/{ts[2]['trainingId']}")
-    assert d["status"] == "running" and d["instanceType"] == "ml.g7e.2xlarge"
-    assert sm.jobs[job_name(ts[2]["trainingId"], "train")]["spec"]["HyperParameters"]["seed"] == "2"
+    # the next starts on the freed instance type (oldest first; ids made in the same second tie)
+    waiting = [call(app, "GET", f"/v1/trainings/{t['trainingId']}")[1] for t in ts[2:]]
+    started = [d for d in waiting if d["status"] == "running"]
+    assert len(started) == 1 and started[0]["instanceType"] == "ml.g7e.2xlarge"
+    assert sm.jobs[job_name(started[0]["trainingId"], "train")]["spec"]["HyperParameters"]["seed"] == "2"
     # a waiting one can be cancelled without a job
-    code, c = call(app, "POST", f"/v1/trainings/{ts[3]['trainingId']}/cancel")
+    left = next(d for d in waiting if d["status"] == "waiting")
+    code, c = call(app, "POST", f"/v1/trainings/{left['trainingId']}/cancel")
     assert code == 200 and c["status"] == "cancelled"
-    assert call(app, "POST", "/v1/training-sweeps", {"recipe": "smolvla", "modelName": "x"})[0] == 400
-    assert call(app, "POST", "/v1/training-sweeps", {**REQ, "modelName": "big", "seeds": list(range(13))})[0] == 400
+    assert call(app, "POST", "/v1/training-sweeps", {"recipe": "isaaclab_spot_flat"})[0] == 404
 
 
 def _load_recorder():

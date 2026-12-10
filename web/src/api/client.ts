@@ -67,8 +67,6 @@ export const api = {
   deleteDataset: (datasetId: string) =>
     request<{ datasetId: string; deleted?: boolean; deleting?: boolean; objects?: number; note?: string }>("DELETE", `/v1/datasets/${datasetId}`),
   trainingRecipes: () => request<{ items: (TrainingRecipe | RlRecipe)[]; mode: "stub" | "live" }>("GET", "/v1/training/recipes"),
-  createSweep: (body: Record<string, unknown>) =>
-    request<{ sweepId: string; trainings: Training[] }>("POST", "/v1/training-sweeps", body),
   listSuites: () => request<{ items: Suite[] }>("GET", "/v1/suites").then((r) => r.items),
   getSuite: (id: string) => request<Suite>("GET", `/v1/suites/${id}`),
   createSuite: (body: CreateSuiteRequest) => request<Suite>("POST", "/v1/suites", body),

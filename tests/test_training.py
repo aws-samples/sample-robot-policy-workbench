@@ -467,28 +467,22 @@ def test_deleting_a_training_job_deletes_its_prefix_in_s3(monkeypatch):
     assert ArtifactStore(None).delete_prefix("training/t1/") == 0
 
 
-def test_a_fine_tuning_sweep_varies_steps(tenv):
-    app, store, sm = tenv
-    code, sw = call(app, "POST", "/v1/training-sweeps", {**REQ, "modelName": "sft_sweep", "grid": {"steps": [1000, 2000]}})
-    assert code == 202, sw
-    assert [t["steps"] for t in sw["trainings"]] == [1000, 2000] and [t["modelName"] for t in sw["trainings"]] == ["sft_sweep_1", "sft_sweep_2"]
-    assert call(app, "POST", "/v1/training-sweeps", {**REQ, "modelName": "x", "seeds": [1, 2]})[0] == 400
-    assert call(app, "POST", "/v1/training-sweeps", {**REQ, "modelName": "x", "grid": {"lr": [1]}})[0] == 400
-
-
-def test_data_size_sweep_trains_on_subsets_with_one_held_out_set_and_evaluates_each_model(tenv):
-    """a fine-tuning sweep over datasetEpisodes; each member trains on the first N episodes, is evaluated open loop
-    on the same held-out episodes, and starts its robots-sim run when it succeeds (``evaluate``)."""
+def test_dataset_subsets_share_one_held_out_set_and_each_model_is_evaluated(tenv):
+    """jobs over datasetEpisodes: each trains on the first N episodes, is evaluated open loop on the same held-out
+    episodes, and starts its robots-sim run when it succeeds (``evaluate``)."""
     from robots_sim_api import trainings
 
     app, store, sm = tenv
     ev = {"scene": "leisaac_kitchen_orange", "task": "pick_orange", "episodes": 5, "seed": 7}
-    code, sw = call(app, "POST", "/v1/training-sweeps", {**REQ, "modelName": "data_size", "smoke": False, "evaluate": ev,
-                                                         "grid": {"datasetEpisodes": [10, 50]}})
-    assert code == 202, sw
-    assert [t["datasetEpisodes"] for t in sw["trainings"]] == [10, 50]
-    assert sw["trainings"][0]["heldoutEpisodes"] == list(range(54, 60))       # the last 10 %, for every member
-    tid = sw["trainings"][0]["trainingId"]
+    ts = []
+    for n, episodes in enumerate((10, 50), 1):
+        code, t = call(app, "POST", "/v1/trainings", {**REQ, "modelName": f"data_size_{n}", "smoke": False, "evaluate": ev,
+                                                       "datasetEpisodes": episodes})
+        assert code == 202, t
+        ts.append(t)
+    assert [t["datasetEpisodes"] for t in ts] == [10, 50]
+    assert all(t["heldoutEpisodes"] == list(range(54, 60)) for t in ts)       # the last 10 %, for every subset size
+    tid = ts[0]["trainingId"]
     trainings.on_job_event(store, sm, sm.finish(job_name(tid, "stage")))
     hp = sm.jobs[job_name(tid, "train")]["spec"]["HyperParameters"]
     assert json.loads(hp["episodes"]) == list(range(10)) and hp["heldout"] == " ".join(str(i) for i in range(54, 60))

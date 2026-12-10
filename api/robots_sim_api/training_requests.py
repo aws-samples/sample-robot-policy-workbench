@@ -23,9 +23,6 @@ from .runs import TERMINAL, RunStore
 from .training_store import TrainingBackend, TrainingNotFound, _dataset, _get
 
 
-SFT_SWEEP_KEYS = {"steps", "batchSize", "datasetEpisodes"}   # what a fine-tuning sweep may vary
-
-
 MAX_EVAL_EPISODES = 40
 
 
@@ -34,7 +31,7 @@ MAX_RECORD_EPISODES = 1000
 
 def heldout_ids(n: int) -> list[int]:
     """The held-out episodes of an ``n``-episode dataset when a job trains on a subset (``datasetEpisodes``): the last
-    10 % (1 to 20), the same for every subset size, so the members of a data-size sweep are evaluated alike."""
+    10 % (1 to 20), the same for every subset size, so jobs on different subset sizes are evaluated alike."""
     k = max(1, min(20, round(0.1 * n)))
     return list(range(n - k, n))
 
@@ -84,7 +81,7 @@ def recipes_view(backend: TrainingBackend) -> list[dict[str, Any]]:
     for name, r in RL_RECIPES.items():
         out.append({"name": name, "kind": "rl", **{k: r[k] for k in ("display_name", "description", "policy_type", "task",
                                                                        "rl_library", "robot", "licence", "defaults")},
-                    "demo": r.get("demo"), "reference": r.get("reference"), "note": r.get("note"),
+                    "reference": r.get("reference"), "note": r.get("note"),
                     "armActions": list(r.get("arm_actions") or []), "overrides": sorted(r.get("overrides") or {}),
                     "records": bool(r.get("record")),
                     # what the recipe's trainer supports (robots_sim_contracts.trainers), and the engine its plugins name

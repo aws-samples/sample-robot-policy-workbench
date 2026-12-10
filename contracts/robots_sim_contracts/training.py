@@ -524,7 +524,7 @@ RL_RECIPES: dict[str, dict[str, Any]] = {
     # from a top-down grasp computed from privileged state (images/rl/trainer/scripted_lift.py), speed-limited so another
     # simulator can follow them. No training stage: the job records the demonstrations and registers the dataset.
     "isaaclab_so101_lift_scripted": {
-        "kind": "rl", "scripted": "lift", "demo": "D4",
+        "kind": "rl", "scripted": "lift",
         "display_name": "SO-101 cube lift demonstrations (Isaac Lab, scripted grasp)",
         "description": "Records demonstrations of a top-down grasp and lift of the cube with the robot's two cameras into a "
                        "LeRobot v3 dataset: open, move above the cube, descend, close, lift. The joint targets come from "
@@ -546,8 +546,8 @@ RL_RECIPES: dict[str, dict[str, Any]] = {
         "kind": "rl",
         "display_name": "Cartpole learns to balance (Isaac Lab, PPO)",
         "description": "The smallest Isaac Lab task: a cart learns to keep a pole upright (about 10 minutes on a g7e, "
-                       "most of it start-up). Also the RL pipeline's test; it produces no model for a robot.",
-        "policy_type": "isaaclab_cartpole", "demo": "D1",
+                       "most of it start-up): the RL pipeline's test. It produces no model for a robot, so the web app does not offer it.",
+        "policy_type": "isaaclab_cartpole",
         "task": "Isaac-Cartpole", "rl_library": "rsl_rl", "presets": "physics=isaacsim_physx", "robot": None,
         "defaults": {"iterations": 150, "num_envs": 4096, "seed": 42},     # Isaac Lab's own max_iterations
         "smoke": {"iterations": 5, "num_envs": 256},
@@ -560,12 +560,12 @@ RL_RECIPES: dict[str, dict[str, Any]] = {
     },
 }
 
-# D2 "Teach it to walk, then send it to work" (design §5.11): velocity-tracking locomotion for the robots whose package
+# Locomotion for a robot (design §5.11): velocity-tracking locomotion for the robots whose package
 # runs a bundled policy in the simulator, so the trained policy can be picked by model id in a run. Isaac Lab's own tasks
 # and agent settings; the robot is the package's (robot_package_s3 + the library-asset check).
 RL_RECIPES.update({
     "isaaclab_go2_flat": {
-        "kind": "rl", "demo": "D2", "rl_library": "rsl_rl", "presets": "physics=isaacsim_physx", "robot": "go2",
+        "kind": "rl", "rl_library": "rsl_rl", "presets": "physics=isaacsim_physx", "robot": "go2",
         "display_name": "Go2 walks (Isaac Lab, flat terrain, PPO)",
         "description": "Train the Unitree Go2 velocity-tracking locomotion policy from scratch. The result is a policy the "
                        "go2 robot's simulated firmware can run in place of NVIDIA's, driven by Nav2 through /cmd_vel.",
@@ -576,7 +576,7 @@ RL_RECIPES.update({
         "eval": {"episodes": 64, "success": "timeout"},
         "instance_types": ["ml.g7e.2xlarge", "ml.g7e.4xlarge", "ml.g5.4xlarge"]},
     "isaaclab_h1_flat": {
-        "kind": "rl", "demo": "D2", "rl_library": "rsl_rl", "presets": "physics=isaacsim_physx", "robot": "h1",
+        "kind": "rl", "rl_library": "rsl_rl", "presets": "physics=isaacsim_physx", "robot": "h1",
         "display_name": "H1 humanoid walks (Isaac Lab, flat terrain, PPO)",
         "description": "Train the Unitree H1 humanoid velocity-tracking locomotion policy from scratch, for the h1 robot's "
                        "simulated firmware.",
@@ -590,7 +590,7 @@ RL_RECIPES.update({
     # to Isaac Sim's policy runner (robots_sim_contracts.height_scan_runner); the parity gate also walks it across
     # the terrain scene, so the model is registered for the go2 firmware only if it crosses
     "isaaclab_go2_rough": {
-        "kind": "rl", "demo": "D2", "rl_library": "rsl_rl", "presets": "physics=isaacsim_physx", "robot": "go2",
+        "kind": "rl", "rl_library": "rsl_rl", "presets": "physics=isaacsim_physx", "robot": "go2",
         "display_name": "Go2 walks on rough terrain (Isaac Lab, PPO, height scan)",
         "description": "Train the Unitree Go2 velocity-tracking policy on Isaac Lab's rough terrains (steps, blocks, rough "
                        "ground, slopes) with a terrain curriculum. The policy sees a 1.6 x 1.0 m height scan around the "
@@ -602,77 +602,6 @@ RL_RECIPES.update({
         "eval": {"episodes": 64, "success": "timeout"},
         "packages": ["scenes/rough_terrain_course"], "parity_scene": "rough_terrain_course",
         "instance_types": ["ml.g7e.2xlarge", "ml.g7e.4xlarge", "ml.g5.4xlarge"]},
-})
-
-# D3 "Scale on AWS" (design §5.11): a task that is slow on one GPU, to show wall time and cost against GPUs. Multi-GPU
-# jobs run Isaac Lab's train_multigpu with ``numEnvs`` environments on each GPU.
-RL_RECIPES.update({
-    "isaaclab_shadow_reorient": {
-        "kind": "rl", "demo": "D3", "rl_library": "rsl_rl", "presets": "physics=isaacsim_physx", "robot": None,
-        "display_name": "Shadow hand reorients a cube (Isaac Lab, PPO)",
-        "description": "A 24-joint Shadow hand learns to turn a cube to a target orientation: a classic large RL "
-                       "task (8192 environments), for the scaling demo on 1, 2 or 4 GPUs.",
-        "policy_type": "isaaclab_demo", "task": "Isaac-Reorient-Cube-Shadow",
-        "defaults": {"iterations": 3000, "num_envs": 8192, "seed": 42}, "smoke": {"iterations": 5, "num_envs": 256},
-        "steps_per_env": 16, "iter_s": {}, "min_gpu_memory_gb": 24, "licence": ISAAC_EULA,
-        "video": {"length": 300, "train_clips": 0}, "reel": list(REEL_FRACTIONS), "reference": "pretrained",
-        "eval": {"episodes": 64, "success": None},
-        # g6.4xlarge and g6.12xlarge: one L4 and four, the 4-GPU point without the g7e.24xlarge quota
-        "instance_types": ["ml.g7e.2xlarge", "ml.g7e.4xlarge", "ml.g7e.12xlarge", "ml.g6.4xlarge", "ml.g6.12xlarge",
-                           "ml.g5.4xlarge", "ml.g5.12xlarge"]},
-})
-
-# D1 "Watch it learn" (design §5.11): Isaac Lab's classic educational tasks, trained with their own agent settings
-# (iterations, steps per environment from the task's rsl_rl config) and compared with Isaac Lab's pretrained checkpoint.
-# No robots-sim robot: the result is the reel, the curve and the evaluation, not a model a run loads.
-# PhysX (as everything robots-sim runs): with Newton, Isaac Lab's Kit video capture lags the physics (the first Cartpole
-# reel showed shadows that did not match the poles; Isaac Lab warns that frames need cubric under Newton)
-_D1_COMMON = {"kind": "rl", "demo": "D1", "rl_library": "rsl_rl", "presets": "physics=isaacsim_physx", "robot": None, "min_gpu_memory_gb": 16,
-              "licence": ISAAC_EULA, "reel": list(REEL_FRACTIONS), "reference": "pretrained",
-              "instance_types": ["ml.g7e.2xlarge", "ml.g7e.4xlarge", "ml.g5.4xlarge", "ml.g7e.12xlarge", "ml.g6.12xlarge"]}
-RL_RECIPES.update({
-    "isaaclab_ant": {**_D1_COMMON,
-        "display_name": "Ant learns to run (Isaac Lab, PPO)",
-        "description": "The four-legged Ant learns to run forward from scratch: the classic first locomotion demo.",
-        "policy_type": "isaaclab_demo", "task": "Isaac-Ant",
-        "defaults": {"iterations": 1000, "num_envs": 4096, "seed": 42}, "smoke": {"iterations": 5, "num_envs": 256},
-        "steps_per_env": 32, "iter_s": {}, "video": {"length": 300, "train_clips": 3},
-        "eval": {"episodes": 64, "success": None}},
-    "isaaclab_humanoid": {**_D1_COMMON,
-        "display_name": "Humanoid learns to run (Isaac Lab, PPO)",
-        "description": "A simulated humanoid learns to stay up and run forward from scratch.",
-        "policy_type": "isaaclab_demo", "task": "Isaac-Humanoid",
-        "defaults": {"iterations": 1000, "num_envs": 4096, "seed": 42}, "smoke": {"iterations": 5, "num_envs": 256},
-        "steps_per_env": 32, "iter_s": {}, "video": {"length": 300, "train_clips": 3},
-        "eval": {"episodes": 64, "success": None}},
-    "isaaclab_franka_reach": {**_D1_COMMON,
-        "display_name": "Franka arm learns to reach (Isaac Lab, PPO)",
-        "description": "A Franka Panda arm learns to bring its hand to random target poses: the classic manipulation "
-                       "starter task.",
-        "policy_type": "isaaclab_demo", "task": "Isaac-Reach-Franka",
-        "defaults": {"iterations": 1000, "num_envs": 4096, "seed": 42}, "smoke": {"iterations": 5, "num_envs": 256},
-        "steps_per_env": 24, "iter_s": {}, "video": {"length": 300, "train_clips": 3},
-        "eval": {"episodes": 64, "success": "term:success"}},
-    "isaaclab_cartpole_camera": {**_D1_COMMON,
-        "display_name": "Cartpole from pixels (Isaac Lab, PPO)",
-        "description": "Balancing the pole from camera images only: the same task as Cartpole, learnt from what a "
-                       "camera sees (rendered for every environment).",
-        "policy_type": "isaaclab_demo", "task": "Isaac-Cartpole-Camera",
-        "defaults": {"iterations": 200, "num_envs": 1024, "seed": 42}, "smoke": {"iterations": 3, "num_envs": 64},
-        "steps_per_env": 64, "iter_s": {}, "video": {"length": 300, "train_clips": 0}, "min_gpu_memory_gb": 24,
-        "eval": {"episodes": 64, "success": "timeout"}},
-    # rough terrain, Isaac Lab only (videos). The policy observes a height scan of the ground around the robot,
-    # which Isaac Sim 6.2's policy runner (the robots-sim firmware) does not provide, so it is not offered to robots.
-    "isaaclab_anymal_rough": {**_D1_COMMON, "demo": "D2",
-        "display_name": "ANYmal-D learns to walk on rough terrain (Isaac Lab, PPO)",
-        "description": "A quadruped learns to walk over slopes, stairs and rubble with a terrain curriculum: the "
-                       "\"learning to walk in minutes\" task.",
-        "note": "Isaac Lab only: the policy reads a height scan of the terrain, which the robots-sim simulator's policy "
-                "runner (Isaac Sim 6.2) does not provide, so this policy cannot be run in a robots-sim scene.",
-        "policy_type": "isaaclab_demo", "task": "Isaac-Velocity-Rough-AnymalD",
-        "defaults": {"iterations": 1500, "num_envs": 4096, "seed": 42}, "smoke": {"iterations": 5, "num_envs": 256},
-        "steps_per_env": 24, "iter_s": {}, "video": {"length": 400, "train_clips": 3}, "min_gpu_memory_gb": 24,
-        "eval": {"episodes": 64, "success": None}},
 })
 
 
@@ -862,12 +791,11 @@ def expert_dataset_item(training: dict[str, Any], summary: dict[str, Any], datas
                         "robotType": d.get("robotType"), "bytes": d.get("bytes")}}
 
 
-# Hyperparameters a sweep (or a single RL training job) may set: Isaac Lab Hydra overrides of the agent config. Anything
+# Hyperparameters an RL training job may set: Isaac Lab Hydra overrides of the agent config. Anything
 # else is refused, so a request can never pass arbitrary arguments to the training script.
 RL_OVERRIDES = {"agent.algorithm.learning_rate": (1e-6, 1e-2), "agent.algorithm.entropy_coef": (0.0, 0.1),
                 "agent.algorithm.gamma": (0.9, 0.9999), "agent.algorithm.lam": (0.8, 1.0),
                 "agent.algorithm.clip_param": (0.05, 0.5), "agent.num_steps_per_env": (8, 128)}
-MAX_SWEEP = 12
 
 
 def rl_overrides(values: dict[str, Any] | None, recipe: str | None = None) -> list[str]:

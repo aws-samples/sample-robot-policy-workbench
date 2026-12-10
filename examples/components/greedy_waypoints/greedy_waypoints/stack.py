@@ -1,6 +1,5 @@
 """Visit the episode's waypoints with Nav2. ``params.order``: ``given`` (the task's order) or ``nearest`` (nearest first:
-shorter drives, but a task that scores the order fails it). A search over this parameter is the smallest autoresearch
-example (examples/autoresearch/)."""
+shorter drives, but a task that scores the order fails it)."""
 import json
 import math
 import os

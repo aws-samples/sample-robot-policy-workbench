@@ -63,7 +63,7 @@ sessions run end to end from the deployed API on the ECS fleet, and RL and fine-
 | F15 | Models (§5.9): trained policies as packages (`packages/models/`, checkpoint pinned by commit + SHA-256, synced into each run); a control stack that runs a policy type loads the model the run names, so one stack is compared across models; models with their own runtime (SimVLA) behind a policy server the fleet starts for the run (openpi protocol); Control stacks and Models pages in the web app | `packages/models/`, `scripts/add_hf_model.py`, `controllers/{policy_runner,smolvla}.py`, `images/simvla/`, `web/src/views/{ControlStacksView,ModelsView}.tsx` |
 | F14 | LeRobot v3 datasets (§5.8): a converter job turns the scored episodes of finished runs (MCAP bag + ground-truth trace + verdict) into a LeRobot v3 dataset, every episode and frame labelled by ground truth; started from the API or the web app, runs on Fargate | `contracts/robots_sim_contracts/dataset.py`, `images/dataset/`, `api/robots_sim_api/datasets.py`, `web/src/views/DatasetsView.tsx` |
 | F16 | Model training (§5.10): SmolVLA fine-tuning on SageMaker from a dataset, smoke gate, held-out open-loop evaluation, registered as a model package | `api/robots_sim_api/trainings.py` (the stage machine and routes) with `training_store.py` (records, SageMaker backend), `training_requests.py` (request checks), `training_jobs.py` (job requests, instance types), `training_demo.py` (Record Demo), `training_views.py` (public record, media links); `images/train/` |
-| F17 | Reinforcement learning (§5.11): Isaac Lab recipes trained on SageMaker with progression reels, NVIDIA's pretrained policy as reference, evaluation episodes, a parity gate in Isaac Sim's policy runner, registration as firmware models; experts that record LeRobot datasets; multi-GPU, sweeps, Spot and resume | `images/rl/`, `contracts/robots_sim_contracts/{training,rl_robot}.py` |
+| F17 | Reinforcement learning (§5.11): Isaac Lab recipes trained on SageMaker with progression reels, NVIDIA's pretrained policy as reference, evaluation episodes, a parity gate in Isaac Sim's policy runner, registration as firmware models; experts that record LeRobot datasets; multi-GPU, Spot and resume | `images/rl/`, `contracts/robots_sim_contracts/{training,rl_robot}.py` |
 | F18 | Comparison: paired comparison of two runs and run suites (several policies or control stacks on the same seeded episodes) | `api/robots_sim_api/{runs,suites}.py`, web Compare and Suites pages |
 | F19 | Replay of a dataset in the simulator: recorded actions played open loop with the objects at each recorded start (§5.11) | `contracts/robots_sim_contracts/replay.py`, `policies.py: RecordedPolicy`, `controllers/policy_runner.py` |
 | F21 | Components and experiments (§5.12, §5.13): a policy from a folder (a git path or an uploaded bundle) runs through the same loop as a catalog model; `rs` starts runs and suites, compares them, and runs an autoresearch experiment (candidate against baseline on seeded episodes, budgets, result cache, sealed seeds) | `contracts/robots_sim_contracts/component.py`, `images/control/robots_sim_control/component_source.py`, `client/robots_sim_client/`, `packages/controllers/component/` |
@@ -1120,8 +1120,8 @@ is read from the job itself.
 ### 5.11 Reinforcement-learning training (Isaac Lab on SageMaker)
 
 A second kind of training job, next to the fine-tuning jobs of §5.10, trains a **policy by reinforcement learning in
-Isaac Lab**. The result is either a demo policy (shown as videos and evaluation numbers), a **locomotion policy
-bundle** a robot's simulated firmware runs in place of NVIDIA's, or an **expert** that records LeRobot demonstrations.
+Isaac Lab**. The result is either a **locomotion policy bundle** a robot's simulated firmware runs in place of
+NVIDIA's, or an **expert** that records LeRobot demonstrations.
 
 ```mermaid
 flowchart LR
@@ -1138,14 +1138,13 @@ flowchart LR
 
   | Group | Recipes | Result |
   |---|---|---|
-  | Watch it learn (demo `D1`) | `isaaclab_cartpole`, `_ant`, `_humanoid`, `_franka_reach`, `_cartpole_camera` | reel, evaluation, reference |
-  | Locomotion for a robot (`D2`) | `isaaclab_spot_flat` (robot `quadruped`), `_go2_flat` (`go2`), `_h1_flat` (`h1`), `_go2_rough` (`go2`, height scan); `_anymal_rough` (Isaac Lab only) | firmware model bundle |
-  | Scale (`D3`) | `isaaclab_shadow_reorient` (8192 envs per GPU) | reel, evaluation, reference |
-  | Expert data (`D4`) | `isaaclab_so101_lift` (PPO expert on robots-sim's own task `RobotsSim-Lift-Cube-SO101`); `isaaclab_so101_lift_scripted` (scripted grasp, no training) | expert + LeRobot dataset; dataset only |
+  | Locomotion for a robot | `isaaclab_spot_flat` (robot `quadruped`), `_go2_flat` (`go2`), `_h1_flat` (`h1`), `_go2_rough` (`go2`, height scan) | firmware model bundle |
+  | Expert data | `isaaclab_so101_lift` (PPO expert on robots-sim's own task `RobotsSim-Lift-Cube-SO101`); `isaaclab_so101_lift_scripted` (scripted grasp, no training) | expert + LeRobot dataset; dataset only |
 
   A recipe carries its defaults, instance types in preference order, the reel fractions, the evaluation episodes and
-  success term, and a `note` for a limitation the web app shows with it: `isaaclab_anymal_rough` stays in Isaac Lab
-  (robots-sim has no ANYmal robot package; the Go2 rough recipe runs in robots-sim, below).
+  success term, and a `note` for a limitation the web app shows with it (the PPO lift expert's). `isaaclab_cartpole`
+  is the RL pipeline's test (`rl_training_test.py`): it has no robot, so it trains no model a run can load and the web
+  app does not offer it.
 - **Image.** `robots-sim/rl`: Isaac Lab v3.0.0 at a pinned commit on `isaac-sim:6.2.0` (the base is cached in ECR as
   `base-<commit>`, so a rebuild takes about 6 minutes), the job driver and tools in `images/rl/trainer/`, robots-sim's
   Isaac Lab tasks (`images/rl/rl_envs`), a static ffmpeg mirrored into ECR by digest (no apt). CodeBuild
@@ -1201,7 +1200,7 @@ flowchart LR
   (`rough_terrain_course`) it also walks each policy three times from the start to the far end and reports how far it
   got and whether it fell, without gating on it: in Isaac Sim's runner both NVIDIA's rough Go2 and ours cross in some
   walks and jam a leg against a step edge in others (the drive at its effort limit, 2 rad from its target, the robot
-  still). The fleet suite is the measurement (D2). Ours: 3350 iterations in all (1500, then continued), 64/64 Isaac
+  still). The fleet suite is the measurement. Ours: 3350 iterations in all (1500, then continued), 64/64 Isaac
   Lab evaluation episodes without a fall, mean return 40.7 against NVIDIA's pretrained 38.1.
 - **Registration** (`trainings.py`): a firmware policy that passed the gate becomes a model package
   (`policy_type: isaaclab_locomotion`, `model.yaml` next to the bundle); NVIDIA's pretrained policy, if it passed its
@@ -1229,11 +1228,9 @@ flowchart LR
   - *Spot and resume*: with `spot` the job resumes from its own checkpoints after an interruption; `resumeFrom`
     continues a finished job of the same recipe (`iterations` is the new total). The cost shows what Spot saved.
   - *Multi-GPU*: on `ml.g7e.12xlarge` (2 GPUs) the job runs `train_multigpu.py`; `numEnvs` is per GPU.
-  - *Sweeps*: `POST /v1/training-sweeps` (web: Sweeps page) over seeds × an allowlisted setting (PPO settings for RL;
-    steps, batch size and `datasetEpisodes` for fine-tuning), queued per instance type.
   - *Dataset subsets* (`datasetEpisodes`): a fine-tuning job trains on the first N episodes that are not held out. The
-    held-out set is the last 10 % of the dataset's episodes (between 1 and 20) for every N, so every point of a
-    data-size sweep is evaluated on the same episodes (`heldout_ids`; `check_dataset.py --episodes --heldout`).
+    held-out set is the last 10 % of the dataset's episodes (between 1 and 20) for every N, so jobs on different
+    subset sizes are evaluated on the same episodes (`heldout_ids`; `check_dataset.py --episodes --heldout`).
   - *Starting from another checkpoint* (`initFrom: <model>`): a fine-tuning recipe (one with a `base_policy`
     artefact, e.g. `smolvla_base`) fine-tunes a catalog model of the same policy type and robot instead of its base
     (a packaged, trained or imported one). The job gets the model's checkpoint as the `init` channel and the trainer
@@ -1247,15 +1244,13 @@ flowchart LR
     rate, image augmentation and a seed passed the smoke stage and trained ($1.57).
   - *Evaluation run per job* (`evaluate`: scene, task, episodes ≤ 40, seed, controller, params): when the job
     succeeds, the watcher (or the API, whichever sees it first) starts a robots-sim run of the new model
-    (`trainings.run_evaluator`; the watcher may run tasks for it). The Sweeps page plots a data-size sweep's success in
-    robots-sim against N, with 95 % intervals and the cost per point.
+    (`trainings.run_evaluator`; the watcher may run tasks for it).
   - *More demonstrations*: an expert job's `recordEpisodes` (≤ 1000) replaces the recipe's episode count.
   - *Randomisation*: an Isaac Lab job's `randomisation` level (0–2) applies the task's randomisation spec (§5.7).
   - *Cost*: billable seconds × the eu-west-2 list price (`pricing.py`), per stage and attempt.
   - *Monitoring*: one `[metrics]` line per iteration (reward, episode length, env-steps/s, seconds per iteration),
     RL charts and health findings on the training page.
-- **Web app.** Demos page (one-click start of a demo recipe, licence acknowledgement remembered); the training page's
-  Demo result panel (reel, ours vs NVIDIA on the same episodes, progression table, parity table, time, cost, "Run it
+- **Web app.** The training page's result panel (reel, ours vs NVIDIA on the same episodes, progression table, parity table, time, cost, "Run it
   in the simulator", "Continue training").
 - **Transfer report** (`api/robots_sim_api/transfer.py`, `GET /v1/trainings/{id}/transfer`, `GET /v1/models-transfer`):
   per policy of a training job (ours, NVIDIA's pretrained one registered with it, the bundled firmware policy in the
@@ -1503,8 +1498,7 @@ started), 75 an infrastructure failure that persisted after two retries (never s
   (exit 1), one that failed for capacity an infrastructure failure (exit 75).
 
 Measured on the deployed platform (3 episodes per side, a hold-only candidate against SmolVLA): 4 min 43 s from command to
-`metrics.json`, $0.16; the repeat of the same commit returned in 0.3 s. A scripted search over a rover control stack's
-parameter (two development experiments and the sealed confirmation, `examples/autoresearch/`) cost $1.03. Several
+`metrics.json`, $0.16; the repeat of the same commit returned in 0.3 s. Several
 experiments run at once: each is a suite, and a run that finds the fleet full waits for capacity, which the experiment's
 log says. `--screen` runs the candidate alone in MuJoCo on the worker (free, seconds) before a platform experiment.
 
@@ -1910,7 +1904,8 @@ The README's table lists every top-level folder. Within them: `contracts/robots_
 library every side shares (packages, instances, scoring, statistics, audits, components, datasets, training registry);
 `images/<name>/` holds one container image each (Dockerfile and its Python package); `packages/` the robot, scene,
 task, controller and model packages; `client/` the `rs` command line and SDK; `examples/` components and an
-autoresearch project; `integrations/autoresearch/` the AI Researcher extension (§5.14); `tests/` the offline tests (`python -m pytest`, no AWS account needed).
+SDK walkthrough; `integrations/autoresearch/` the AI Researcher extension (§5.14) and `integrations/demos/` its
+projects; `tests/` the offline tests (`python -m pytest`, no AWS account needed).
 
 ---
 
@@ -1960,11 +1955,10 @@ autoresearch project; `integrations/autoresearch/` the AI Researcher extension (
 | SO-101 lift suite on 20 recorded starts | PPO expert replay 4/20, SmolVLA fine-tuned on that expert's data 1/20 |
 | SO-101 scripted demonstrations replayed (2 × 20 recorded starts) | 20/20 and 20/20 |
 | SO-101 lift, ACT / Diffusion Policy / SmolVLA on the same 60 scripted demonstrations, 30 seeded starts | 4/30, 5/30, 15/30 (SmolVLA better than each, McNemar p = 0.013) |
-| SO-101 lift data-size sweep, SmolVLA on 25 / 50 / 100 / 200 / 280 scripted demonstrations, 30 seeded starts | 15, 14, 24, 20, 15 of 30 (100 better than 25, 50 and 280; McNemar p ≤ 0.012) |
+| SO-101 lift data size, SmolVLA on 25 / 50 / 100 / 200 / 280 scripted demonstrations, 30 seeded starts | 15, 14, 24, 20, 15 of 30 (100 better than 25, 50 and 280; McNemar p ≤ 0.012) |
 | SO-101 lift robustness, randomisation level 0 / 0.5 / 1 / 2 | trained unrandomised: 16, 19, 17, 8 of 30; trained on level-1 demonstrations: 10, 15, 14, 7 of 30 |
 | SO-101 lift, SmolVLA trained on each dataset, 30 seeded starts | scripted demonstrations 16/30, PPO expert's 1/30, another task's 0/30 (McNemar p = 3 × 10⁻⁵ against the latter) |
-| RL recipes on SageMaker | every recipe of §5.11 trained, evaluated and published; results, times and costs in demos.md |
-| D1 demo three times in a row (Cartpole from the API) | 3/3, 12 min and $1.37 each |
+| RL recipes on SageMaker | every recipe of §5.11 trained, evaluated and published |
 | MuJoCo PickOrange, scripted expert, 3 episodes with `EPISODE_TIMEOUT_SCALE` 0.75, `STALL_STOP_S` 20, `VISUAL_RANDOMISATION` 1 | 2/3 successes, 2.33 of 3 oranges per episode; the failed episode ended at its scaled 91.8 s |
 | MuJoCo DAgger run (SmolVLA 15k driving, the expert relabelling, `beta` 0.3, `recordDataset`) | per episode a 1 800-frame recording whose labels differ from the executed actions, an H.264 video (front and wrist, 5 fps), the trace and the verdict |
 | `rs experiment run` of the PickOrange harness (3 episodes, `items_placed`) | first experiment: candidate and baseline, `--eval-wait` exit 76 then resumed the same suite, $0.14; the next commit ran the candidate only (`baseline_cached`), $0.07 |

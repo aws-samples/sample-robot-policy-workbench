@@ -92,7 +92,7 @@ COMPLIANT_SPECS = {**_walk_specs(COMPLIANT_REWARD_TERMS), "agent.actor_critic.ac
 
 FAUNA_RECIPES: dict[str, dict[str, Any]] = {
     "fauna_sprout_walk": {
-        "kind": "rl", "trainer": "fauna_lab", "demo": "D5", "rl_library": "fauna_lab", "presets": "",
+        "kind": "rl", "trainer": "fauna_lab", "rl_library": "fauna_lab", "presets": "",
         "robot": "sprout", "fauna_config": "configs/walk.yaml", "fauna_task": "Sprout-Walk-Env-v0",
         "display_name": "Sprout walks (fauna-lab, HIM PPO, velocity tracking)",
         "description": "Train the Fauna Robotics Sprout humanoid's velocity-tracking walk with fauna-lab's HIM PPO. The "
@@ -106,7 +106,7 @@ FAUNA_RECIPES: dict[str, dict[str, Any]] = {
         "overrides": WALK_SPECS,
     },
     "fauna_sprout_compliant_walk": {
-        "kind": "rl", "trainer": "fauna_lab", "demo": "D5", "rl_library": "fauna_lab", "presets": "",
+        "kind": "rl", "trainer": "fauna_lab", "rl_library": "fauna_lab", "presets": "",
         "robot": "sprout", "fauna_config": "configs/compliant-walk.yaml", "fauna_task": "Sprout-Compliant-Walk-Env-v0",
         "display_name": "Sprout compliant walk (fauna-lab, FIM PPO)",
         "description": "Train the Sprout humanoid's compliant walk with fauna-lab's FIM PPO (an inverse model of the "
