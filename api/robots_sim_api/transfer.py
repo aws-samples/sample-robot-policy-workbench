@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from . import isolation
 from .router import Router
 from .runs import RunNotFound, RunStore, describe_run
 from .serialization import to_json_safe
@@ -85,10 +86,10 @@ def training_transfer(store: RunStore, t: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def models_transfer(store: RunStore) -> dict[str, Any]:
+def models_transfer(store: RunStore, visible=None) -> dict[str, Any]:
     """Per model: its robots-sim runs' scored episodes, successes and falls (the Models page)."""
     by: dict[str, list[dict[str, Any]]] = {}
-    for h in store.list_headers():
+    for h in isolation.keep(store.list_headers(), visible):
         h = to_json_safe(h)
         if h.get("model"):
             row = _run_row(store, h)
@@ -100,4 +101,4 @@ def models_transfer(store: RunStore) -> dict[str, Any]:
 def register_routes(router: Router, store: RunStore, get_training, prefix: str = "/v1") -> None:
     router.add("GET", f"{prefix}/trainings/{{trainingId}}/transfer",
                lambda req: training_transfer(store, get_training(req.path_params["trainingId"])))
-    router.add("GET", f"{prefix}/models-transfer", lambda req: models_transfer(store))
+    router.add("GET", f"{prefix}/models-transfer", lambda req: models_transfer(store, visible=isolation.predicate(req, "run", "runId")))

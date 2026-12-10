@@ -15,7 +15,7 @@ The rules, the `rs` commands and the exit codes in `SKILL.md` apply here too.
   A component of your own can still drive the arm from its cameras and joints.
 - **Where training data comes from:**
   - The published LeIsaac teleoperation demonstrations and other Hugging Face LeRobot datasets:
-    `rs dataset --hub owner/name --wait` (`rs get /v1/datasets` lists what exists).
+    `rs dataset --hub owner/name --wait` (`rs get /v1/datasets` lists this project's datasets and those people made).
   - **The policy's own successful episodes.** Run a model on Isaac Sim with recording, keep what succeeded, train on it
     (rejection-sampling fine-tuning):
 

@@ -29,6 +29,7 @@ from robots_sim_contracts.dataset import DATASET_ITEM, DATASET_PREFIX, MAX_FPS, 
 from robots_sim_contracts.hub import (SUPPORTED_FORMATS, HubClient, HubError, camera_keys, dataset_files, licence_of,
                                       parse_repo, robot_fit, tree_url)
 
+from . import isolation
 from . import catalog, fleet
 from .router import ApiError, Request, Router
 from .runs import HEADER, TERMINAL, ArtifactStore, RunStore, is_episode
@@ -321,7 +322,7 @@ def create_dataset(store: RunStore, launcher: DatasetLauncher, payload: Any, *, 
     dataset_id = time.strftime("%Y%m%d-%H%M%S-", time.gmtime()) + uuid.uuid4().hex[:6]
     now = _now_iso()
     item = {"runId": _key(dataset_id), "itemId": DATASET_ITEM, "datasetId": dataset_id, **req, "createdAt": now,
-            "updatedAt": now, "createdBy": user, "status": "queued", "mode": launcher.mode,
+            "updatedAt": now, **isolation.stamp(user), "status": "queued", "mode": launcher.mode,
             "prefix": dataset_s3_prefix(dataset_id)}
     from robots_sim_contracts.pricing import dataset_estimate
     item["estimate"] = dataset_estimate(episodes=req.get("scoredEpisodes") or (req.get("expected") or {}).get("episodes"),
@@ -363,8 +364,9 @@ def _public(item: dict[str, Any], artifacts: ArtifactStore | None = None) -> dic
     return out
 
 
-def list_datasets(store: RunStore, limit: int = 50) -> list[dict[str, Any]]:
-    items = sorted(store.list_items(DATASET_ITEM), key=lambda i: i.get("createdAt", ""), reverse=True)[:limit]
+def list_datasets(store: RunStore, limit: int = 50, visible=None) -> list[dict[str, Any]]:
+    items = sorted(isolation.keep(store.list_items(DATASET_ITEM), visible), key=lambda i: i.get("createdAt", ""),
+                   reverse=True)[:limit]
     return [_public(i) for i in items]
 
 
@@ -413,7 +415,8 @@ def register_routes(router: Router, store: RunStore, launcher: DatasetLauncher, 
     router.add("POST", f"{prefix}/datasets",
                lambda req: (202, create_dataset(store, launcher, req.body, user=req.user, hub=hub)))
     router.add("GET", f"{prefix}/datasets",
-               lambda req: {"items": list_datasets(store, min(int(req.query.get("limit", 50)), 200))})
+               lambda req: {"items": list_datasets(store, min(int(req.query.get("limit", 50)), 200),
+                                                 visible=isolation.predicate(req, "dataset", "datasetId"))})
     router.add("GET", f"{prefix}/datasets/{{datasetId}}",
                _nf(lambda req: describe_dataset(store, artifacts, req.path_params["datasetId"])))
     router.add("DELETE", f"{prefix}/datasets/{{datasetId}}",

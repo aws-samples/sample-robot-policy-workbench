@@ -1529,7 +1529,8 @@ robots-sim provides:
   (`skill/SKILL.md`) and the `rs` wheels (`robots_sim_client`, `robots_sim_contracts`). The AI Researcher deploys it with
   `./scripts/deploy.sh -c extensions=<dir>/robots-sim`.
 - **One user per project.** The manifest's provider is a Cognito user in robots-sim's pool, in the group `automation`
-  (which may cancel, retry or delete only what it created), named `ar-<project>-<6 hex of the project's creation time>`
+  (isolated: it sees and uses only its own items and those people made, never another project's; and it may cancel, retry or
+  delete only what it created, §9), named `ar-<project>-<6 hex of the project's creation time>`
   so a project that reuses a name starts with no history. Its password is the SecureString
   `/auto-research/projects/<id>/ext/robots-sim/password`; `rs` signs in from `ROBOTS_SIM_USER` and
   `ROBOTS_SIM_PASSWORD_PARAM` and has no AWS rights on robots-sim.
@@ -1808,8 +1809,21 @@ g4dn.xlarge ≈$0.62/h for a GPU stack; plus Bedrock tokens for agent runs.
 ## 9. External API
 
 All `/v1` routes require a Cognito ID token. CORS is limited to the web app's origin. Members of the Cognito group
-`automation` (an automated client's user, such as an AI Researcher's) may cancel, retry or delete only the runs,
-datasets and training jobs they created. Every call that starts work returns an `estimate` (an upper bound for a run:
+`automation` (an automated client's user, such as an AI Researcher project's) are **isolated** (`api/robots_sim_api/isolation.py`):
+each sees and uses only what it created, what people (users outside the group) created, and everything the models and datasets
+people made were made from, whoever made it (`shared_lineage` in `app.py`: the datasets, runs, models, training jobs and plugin
+bundles a person's training job, imported model or dataset names, transitively), so an agent keeps full access to its
+baselines' resources; the packaged catalog (robots, scenes, tasks, control stacks, packaged models) is never isolated. People's
+runs and suites are not lineage roots: a person who evaluates one project's model does not publish it to the others. A record created by a member carries
+`scope: isolated` next to `createdBy` (also a training's expert dataset, and a pushed component's `_provenance.json`, which lists
+every member that pushed the same content). For another member's items the lists leave them out (before their limit), the detail
+routes of runs, suites, datasets, imported models and trainings (with their sub-routes, `compare` and Record Demo) answer 404, the
+catalog leaves out its trained and imported models (also from the model lists of control stacks and robots), and a request that names one (`resumeFrom`, `initFrom`, a run's or suite's
+`model`, a `dataset`, a dataset's `runs`, a `component` bundle) is refused as if it did not exist. This check runs before the
+ownership check, so its answer never names another creator. Members may also cancel, retry or delete only the runs, datasets,
+models and training jobs they created. People are not restricted: the web app shows every project's runs and training jobs as
+they happen. Records from before the rule were stamped by
+`infrastructure/scripts/backfill_item_scope.py`. Every call that starts work returns an `estimate` (an upper bound for a run:
 every episode to its timeout).
 
 ```

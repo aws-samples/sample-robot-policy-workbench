@@ -26,7 +26,7 @@ def _shipped_reference(store: RunStore, t: dict[str, Any], media: dict[str, Any]
     if not trainers.supports(r, "shipped_reference") or not (ev.get("ours") or {}).get("tracking_score"):
         return media
     # DynamoDB returns numbers as Decimal: compared with the float harness of a training read through _get, Decimal('0.4')
-    # is not 0.4, and the reference never showed (found live, 2026-12-09)
+    # is not 0.4, and the reference never showed
     shipped = [to_json_safe(x) for x in store.list_items(TRAINING_ITEM)
                if x.get("recipe") == f"{t['recipe']}_example" and x.get("status") == "succeeded"]
     ev = to_json_safe(ev)

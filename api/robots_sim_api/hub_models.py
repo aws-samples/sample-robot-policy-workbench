@@ -21,6 +21,7 @@ from robots_sim_contracts.hub_model import (MAX_BYTES, MODEL_ITEM, MODEL_KEY_PRE
                                             parse_model_repo, read_config)
 from robots_sim_contracts.packages import model_fits
 
+from . import isolation
 from . import catalog
 from .datasets import DatasetLauncher
 from .router import ApiError, Request, Router
@@ -63,6 +64,7 @@ def imported_models(store) -> list[dict[str, Any]]:
         out.append({"name": doc["name"], "display_name": doc.get("display_name", doc["name"]),
                     "description": doc.get("description", ""), "doc": doc, "policy_type": doc.get("policy_type"),
                     "robots": list(doc.get("robots") or []), "size_bytes": m.get("bytes"), "imported": True,
+                    **isolation.inherit(m),
                     "package_prefix": m["packagePrefix"]})
     return out
 
@@ -119,7 +121,7 @@ def create_model(store, launcher: DatasetLauncher, payload: Any, *, user: str, h
     now, name = _now_iso(), req["name"]
     store.delete_run(_key(name))                                  # a failed earlier import of the same name
     store.put({"runId": _key(name), "itemId": MODEL_ITEM, **req, "status": "queued", "createdAt": now, "updatedAt": now,
-               "createdBy": user, "mode": launcher.mode, "packagePrefix": model_prefix(name),
+               **isolation.stamp(user), "mode": launcher.mode, "packagePrefix": model_prefix(name),
                "estimate": dataset_estimate(hub_bytes=req["bytes"])})
     res = launcher.launch(f"model-{name}", {"MODEL_IMPORT": name})
     if "ecsTaskArn" in res:
@@ -143,8 +145,8 @@ def public(item: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def list_models(store) -> list[dict[str, Any]]:
-    return sorted((public(m) for m in store.list_items(MODEL_ITEM) if not m.get("deleting")),
+def list_models(store, visible=None) -> list[dict[str, Any]]:
+    return sorted((public(m) for m in isolation.keep(store.list_items(MODEL_ITEM), visible) if not m.get("deleting")),
                   key=lambda m: m.get("createdAt") or "", reverse=True)
 
 
@@ -169,7 +171,7 @@ def register_routes(router: Router, store, launcher: DatasetLauncher, artifacts,
         return wrapped
 
     router.add("POST", f"{prefix}/models", lambda req: (202, create_model(store, launcher, req.body, user=req.user, hub=hub)))
-    router.add("GET", f"{prefix}/models", lambda req: {"items": list_models(store)})
+    router.add("GET", f"{prefix}/models", lambda req: {"items": list_models(store, visible=isolation.predicate(req, "model", "name"))})
     router.add("GET", f"{prefix}/models/{{name}}", _nf(lambda req: public(_get(store, req.path_params["name"]))))
     router.add("DELETE", f"{prefix}/models/{{name}}",
                _nf(lambda req: delete_model(store, launcher, artifacts, req.path_params["name"])))

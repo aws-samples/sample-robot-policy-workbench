@@ -16,6 +16,7 @@ import time
 import uuid
 from typing import Any
 
+from . import isolation
 from .router import ApiError, Request, Router
 from .runs import HEADER, TERMINAL, ArtifactStore, Launcher, RunNotFound, RunStore, compare, create_run, describe_run
 from .serialization import to_json_safe
@@ -66,7 +67,7 @@ def create_suite(store: RunStore, launcher: Launcher, artifacts: ArtifactStore, 
         estimate += float((run.get("estimate") or {}).get("usd") or 0.0)     # DynamoDB returns a Decimal
     now = _now_iso()
     store.put({"runId": SUITE_PREFIX + suite_id, "itemId": SUITE_ITEM, "suiteId": suite_id,
-               "name": str(payload.get("name") or f"suite {suite_id}")[:120], "createdAt": now, "createdBy": user,
+               "name": str(payload.get("name") or f"suite {suite_id}")[:120], "createdAt": now, **isolation.stamp(user),
                **{k: base.get(k) for k in SHARED}, "runs": runs,
                "estimate": {"usd": round(estimate, 2), "basis": "the sum of its runs' upper estimates"}})
     return describe_suite(store, suite_id, launcher)
@@ -109,16 +110,17 @@ def describe_suite(store: RunStore, suite_id: str, launcher: Launcher | None = N
             "costUsd": round(total, 2)}
 
 
-def list_suites(store: RunStore, limit: int = 50) -> list[dict[str, Any]]:
-    items = sorted((to_json_safe(i) for i in store.list_items(SUITE_ITEM)), key=lambda i: i.get("createdAt", ""),
-                   reverse=True)[:limit]
+def list_suites(store: RunStore, limit: int = 50, visible=None) -> list[dict[str, Any]]:
+    items = sorted(isolation.keep((to_json_safe(i) for i in store.list_items(SUITE_ITEM)), visible),
+                   key=lambda i: i.get("createdAt", ""), reverse=True)[:limit]
     return [{k: v for k, v in i.items() if k not in ("runId", "itemId")} for i in items]
 
 
 def register_routes(router: Router, store: RunStore, launcher: Launcher, artifacts: ArtifactStore,
                     prefix: str = "/v1") -> None:
     router.add("POST", f"{prefix}/suites", lambda req: (202, create_suite(store, launcher, artifacts, req.body, user=req.user)))
-    router.add("GET", f"{prefix}/suites", lambda req: {"items": list_suites(store, min(int(req.query.get("limit", 50)), 200))})
+    router.add("GET", f"{prefix}/suites", lambda req: {"items": list_suites(store, min(int(req.query.get("limit", 50)), 200),
+                                                                               visible=isolation.predicate(req, "suite", "suiteId"))})
     router.add("GET", f"{prefix}/suites/{{suiteId}}", lambda req: describe_suite(store, req.path_params["suiteId"], launcher))
 
 

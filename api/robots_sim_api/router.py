@@ -94,6 +94,9 @@ class Router:
             request = Request(method=method, path=path, path_params=match.groupdict(),
                               query=event.get("queryStringParameters") or {}, body=_parse_body(event),
                               claims=_extract_claims(event))
+            from .isolation import CURRENT              # who is asking: owner and scope of what the handler creates
+
+            token = CURRENT.set(request)
             try:
                 for guard in self.guards:
                     guard(request)
@@ -102,6 +105,8 @@ class Router:
                 return _response(exc.status, {"error": exc.message})
             except ValueError as exc:
                 return _response(400, {"error": str(exc)})
+            finally:
+                CURRENT.reset(token)
             if isinstance(result, tuple):
                 status, body = result
                 return _response(status, body)

@@ -49,7 +49,9 @@ the same for all of them.
 | Fine-tune a model | a `training:` block in `src/candidate.yaml` (evaluated by `evaluate.sh`), or `rs train smolvla_base --dataset <id> --model-name m --set initFrom=<model> --set acceptLicence=true` | a few dollars, 1-3 h |
 | One run outside the experiment | `rs post /v1/runs '{...}'`, then `rs watch <runId>` | as an evaluation |
 
-`rs train --list` shows the training recipes. `rs get /v1/datasets` and `rs get /v1/trainings` list what exists.
+`rs train --list` shows the training recipes. `rs get /v1/datasets` and `rs get /v1/trainings` list this project's own datasets
+and trainings, those the deployment's people made (the baselines, the shipped examples) and what those were made from. Other projects' work is not visible to
+this project: it is isolated on purpose, so a result is this project's alone.
 
 ## The candidate (`src/candidate.yaml`)
 

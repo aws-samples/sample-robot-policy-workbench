@@ -39,6 +39,7 @@ from robots_sim_contracts.training import (HUB_STAGE_INSTANCE, RECIPES, RL_BUNDL
                                            parse_job_name, published_prefix, smoke_gate, trained_model_doc,
                                            training_s3_prefix)
 
+from . import isolation
 from . import catalog
 from . import component_training as ct
 from .router import ApiError, Request, Router
@@ -154,7 +155,7 @@ def trained_models(store: RunStore) -> list[dict[str, Any]]:
             out.append({"name": doc["name"], "display_name": doc.get("display_name", doc["name"]),
                         "description": doc.get("description", ""), "doc": doc, "policy_type": doc.get("policy_type"),
                         "robots": list(doc.get("robots") or []), "size_bytes": t.get("modelBytes"),
-                        "trained": True, "training_id": t["trainingId"], "package_prefix": pre})
+                        "trained": True, "training_id": t["trainingId"], "package_prefix": pre, **isolation.inherit(t)})
     return out
 
 
@@ -394,7 +395,7 @@ def _rl_completed(store: RunStore, backend: TrainingBackend, t: dict[str, Any], 
         item = expert_dataset_item(t, summary, dsid, ds_prefix)
         now = _now_iso()
         store.put({"runId": DATASET_PREFIX + dsid, "itemId": DATASET_ITEM, **item, "createdAt": now, "updatedAt": now,
-                   "finishedAt": now, "createdBy": t.get("createdBy"), "mode": "live"})
+                   "finishedAt": now, **isolation.inherit(t), "mode": "live"})
         extra["expertDataset"] = {"datasetId": dsid, "episodes": item["summary"]["episodes"],
                                   "successes": item["summary"]["successes"]}
     extra_models = _reference_model(backend, t, summary, prefix)
@@ -425,7 +426,7 @@ def _scripted_completed(store: RunStore, t: dict[str, Any], stages: dict[str, An
     item = expert_dataset_item(t, summary, dsid, f"{DATASET_PREFIX_S3}{dsid}/dataset/")
     now = _now_iso()
     store.put({"runId": DATASET_PREFIX + dsid, "itemId": DATASET_ITEM, **item, "createdAt": now, "updatedAt": now,
-               "finishedAt": now, "createdBy": t.get("createdBy"), "mode": "live"})
+               "finishedAt": now, **isolation.inherit(t), "mode": "live"})
     _set(store, tid, {"stages": stages, "status": "succeeded", "finishedAt": _now_iso(),
                       "result": {"episodes": ds.get("episodes"), "successes": ds.get("successes"),
                                  "attempts": ds.get("attempts"), "recordS": ds.get("wall_s")},
@@ -627,7 +628,7 @@ def create_training(store: RunStore, backend: TrainingBackend, payload: Any, *, 
     tid = time.strftime("%Y%m%d-%H%M%S-", time.gmtime()) + uuid.uuid4().hex[:6]
     now = _now_iso()
     item = {"runId": _key(tid), "itemId": TRAINING_ITEM, "trainingId": tid, **req, "status": "queued", "stage": None,
-            "stages": {}, "mode": backend.mode, "createdAt": now, "updatedAt": now, "createdBy": user,
+            "stages": {}, "mode": backend.mode, "createdAt": now, "updatedAt": now, **isolation.stamp(user),
             "prefix": training_s3_prefix(tid)}
     item["estimate"] = estimate_training(item)
     store.put(item)
@@ -686,7 +687,7 @@ def create_sweep(store: RunStore, backend: TrainingBackend, payload: Any, *, use
         tid = f"{sweep}-{n:02d}"
         store.put({"runId": _key(tid), "itemId": TRAINING_ITEM, "trainingId": tid, **req, "status": "waiting",
                    "stage": None, "stages": {}, "mode": backend.mode, "createdAt": now, "updatedAt": now,
-                   "createdBy": user, "prefix": training_s3_prefix(tid), "sweepId": sweep, "sweepIndex": n})
+                   **isolation.stamp(user), "prefix": training_s3_prefix(tid), "sweepId": sweep, "sweepIndex": n})
     start_waiting(store, backend)
     return {"sweepId": sweep, "trainings": [_public(_get(store, f"{sweep}-{n:02d}"), backend) for n in range(1, len(reqs) + 1)]}
 
@@ -730,13 +731,13 @@ def start_waiting(store: RunStore, backend: TrainingBackend) -> list[str]:
 
 
 
-def list_trainings(store: RunStore, backend: TrainingBackend, limit: int = 50) -> list[dict[str, Any]]:
+def list_trainings(store: RunStore, backend: TrainingBackend, limit: int = 50, visible=None) -> list[dict[str, Any]]:
     try:
         start_waiting(store, backend)              # a missed event must not leave a sweep waiting for ever
     except Exception as e:  # noqa: BLE001
         print(f"[trainings] start_waiting: {e!r}", flush=True)
-    items = sorted((to_json_safe(i) for i in store.list_items(TRAINING_ITEM)), key=lambda i: i.get("createdAt", ""),
-                   reverse=True)[:limit]
+    items = sorted(isolation.keep((to_json_safe(i) for i in store.list_items(TRAINING_ITEM)), visible),
+                   key=lambda i: i.get("createdAt", ""), reverse=True)[:limit]
     return [_public(i, backend) for i in items]
 
 
@@ -829,7 +830,8 @@ def register_routes(router: Router, store: RunStore, backend: TrainingBackend, a
     router.add("POST", f"{prefix}/trainings", lambda req: (202, create_training(store, backend, req.body, user=req.user)))
     router.add("POST", f"{prefix}/training-sweeps", lambda req: (202, create_sweep(store, backend, req.body, user=req.user)))
     router.add("GET", f"{prefix}/trainings",
-               lambda req: {"items": list_trainings(store, backend, min(int(req.query.get("limit", 50)), 200))})
+               lambda req: {"items": list_trainings(store, backend, min(int(req.query.get("limit", 50)), 200),
+                                                    visible=isolation.predicate(req, "training", "trainingId"))})
     router.add("GET", f"{prefix}/trainings/{{trainingId}}",
                _nf(lambda req: describe_training(store, backend, req.path_params["trainingId"])))
     router.add("GET", f"{prefix}/trainings/{{trainingId}}/monitor",

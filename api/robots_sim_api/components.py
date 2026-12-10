@@ -16,6 +16,7 @@ import re
 import time
 from typing import Any
 
+from . import isolation
 from .router import ApiError, Router
 from .runs import ArtifactStore
 
@@ -77,6 +78,7 @@ def begin_upload(artifacts: ArtifactStore, payload: dict[str, Any], *, user: str
         raise ApiError(400, f"{cmp.MANIFEST}: {'; '.join(problems)}")
     prefix = cmp.source_prefix(bundle)
     if artifacts.get_text(prefix + cmp.MANIFEST_JSON) is not None:
+        _add_user(artifacts, prefix, user)
         return {"bundle": bundle, "exists": True}
     git = payload.get("git") if isinstance(payload.get("git"), dict) else {}
     artifacts.put_json(prefix + PENDING, {"files": files, "manifest": manifest, "git": git, "user": user,
@@ -86,6 +88,15 @@ def begin_upload(artifacts: ArtifactStore, payload: dict[str, Any], *, user: str
         put = artifacts.presign_put(prefix + rel, f["sha256"]) or {"url": None, "headers": {}}
         uploads.append({"path": rel, **put})
     return {"bundle": bundle, "exists": False, "uploads": uploads}
+
+
+def _add_user(artifacts: ArtifactStore, prefix: str, user: str) -> None:
+    """An isolated client that pushed content already in the bundle store may use it too: it holds the same files."""
+    if not isolation.is_isolated():
+        return
+    prov = json.loads(artifacts.get_text(prefix + "_provenance.json") or "{}")
+    if prov.get("scope") == isolation.ISOLATED and user != prov.get("pushedBy") and user not in (prov.get("users") or []):
+        artifacts.put_json(prefix + "_provenance.json", {**prov, "users": [*(prov.get("users") or []), user]})
 
 
 def complete_upload(artifacts: ArtifactStore, bundle: str, *, user: str) -> dict[str, Any]:
@@ -110,7 +121,8 @@ def complete_upload(artifacts: ArtifactStore, bundle: str, *, user: str) -> dict
         raise ApiError(409, f"bundle {bundle} is incomplete: missing {missing[:10]}, checksum or size differs "
                             f"{wrong[:10]}")
     artifacts.put_json(prefix + "_provenance.json", {"git": pending.get("git") or {}, "pushedAt": _now(),
-                                                     "pushedBy": user})
+                                                     "pushedBy": user, **({"scope": isolation.ISOLATED}
+                                                                          if isolation.is_isolated() else {})})
     artifacts.put_json(prefix + cmp.MANIFEST_JSON, pending["manifest"])     # last: it marks a complete bundle
     artifacts.delete_key(prefix + PENDING)
     return {"bundle": bundle, "exists": False, "name": pending["manifest"].get("name")}

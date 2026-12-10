@@ -440,8 +440,11 @@ or a chat task without an LLM stack.
 throw-away user in the stack's user pool), with `ROBOTS_SIM_TOKEN`, or as a named user with no AWS rights
 (`ROBOTS_SIM_USER` with `ROBOTS_SIM_PASSWORD` or `ROBOTS_SIM_PASSWORD_PARAM`, plus `ROBOTS_SIM_API_URL` and
 `ROBOTS_SIM_CLIENT_ID`), which is how an AI Researcher uses it.
-Users in the Cognito group `automation` may cancel, retry or delete only what they created. Every call that spends
-money returns an estimate; `rs costs` lists your calls with their estimates and costs.
+Users in the Cognito group `automation` (an AI Researcher project's user) are isolated: they see and use only what they created, what
+people (users outside the group) created, and whatever people's models and datasets were built from (the baselines' resources);
+another project's runs, suites, datasets, trainings, models and components do not exist for them (404). People see everything.
+They may cancel, retry or delete only what they created. Every call that spends money returns an estimate; `rs costs` lists your
+calls with their estimates and costs.
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install ./contracts ./client strands-robots==0.6.0 mujoco==4.0.1

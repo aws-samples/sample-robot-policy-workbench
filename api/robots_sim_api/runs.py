@@ -31,6 +31,7 @@ from robots_sim_contracts.packages import firmware_policy_types
 from robots_sim_contracts.pricing import run_cost, run_estimate
 from robots_sim_contracts.stats import aggregate
 
+from . import isolation
 from . import catalog, fleet, progress
 from .router import ApiError, Request, Router
 from .serialization import to_ddb
@@ -861,7 +862,7 @@ def resolve_component(artifacts: "ArtifactStore", spec: Any, robot: str) -> dict
             "git": {k: str(git[k])[:200] for k in ("url", "commit", "path", "dirty") if k in git}}
 
 
-def list_components(artifacts: "ArtifactStore", robot: str | None = None) -> list[dict[str, Any]]:
+def list_components(artifacts: "ArtifactStore", robot: str | None = None, req: Any = None) -> list[dict[str, Any]]:
     """The pushed component bundles (``sources/<hash>/``) with their manifest and provenance, newest commit info first."""
     from robots_sim_contracts import component as cmp
 
@@ -873,6 +874,8 @@ def list_components(artifacts: "ArtifactStore", robot: str | None = None) -> lis
         except ValueError:
             continue
         if not isinstance(doc, dict) or (robot and robot not in (doc.get("robots") or [])):
+            continue
+        if not isolation.bundle_visible(prov, req, bundle):
             continue
         out.append({"bundle": bundle, "name": doc.get("name"), "kind": doc.get("kind", "policy"),
                     "robots": doc.get("robots") or [], "params": doc.get("params") or {},
@@ -1062,7 +1065,7 @@ def create_run(store: RunStore, launcher: Launcher, artifacts: ArtifactStore, pa
                                count=req["episodes"], level=float((req.get("params") or {}).get("RANDOMISATION") or 0))
     run_id = time.strftime("%Y%m%d-%H%M%S-", time.gmtime()) + uuid.uuid4().hex[:6]
     now = _now_iso()
-    header = {"runId": run_id, "itemId": HEADER, "createdAt": now, "updatedAt": now, "createdBy": user,
+    header = {"runId": run_id, "itemId": HEADER, "createdAt": now, "updatedAt": now, **isolation.stamp(user),
               **{k: req[k] for k in ("robot", "scene", "task", "controller", "model", "episodes", "seed", "params",
                                      "recordVideo", "liveView", "recordDataset", "name")},
               **({"policyServer": req["policyServer"]} if req.get("policyServer") else {}),
@@ -1270,8 +1273,9 @@ def compare(store: RunStore, run_a: str, run_b: str) -> dict[str, Any]:
             **{k: v for k, v in res.items() if k not in ("a", "b")}}
 
 
-def list_runs(store: RunStore, limit: int = 50) -> list[dict[str, Any]]:
-    headers = sorted(store.list_headers(), key=lambda h: h.get("createdAt", ""), reverse=True)[:limit]
+def list_runs(store: RunStore, limit: int = 50, visible=None) -> list[dict[str, Any]]:
+    """The newest runs (``visible``: the caller's filter, isolation.predicate, applied before the limit)."""
+    headers = sorted(isolation.keep(store.list_headers(), visible), key=lambda h: h.get("createdAt", ""), reverse=True)[:limit]
     out = []
     for h in headers:
         try:
@@ -1458,8 +1462,9 @@ def register_routes(router: Router, store: RunStore, launcher: Launcher, artifac
 
     router.add("POST", f"{prefix}/runs", lambda req: (202, create_run(store, launcher, artifacts, req.body, user=req.user)))
     router.add("GET", f"{prefix}/components",
-               lambda req: {"items": list_components(artifacts, req.query.get("robot") or None)})
-    router.add("GET", f"{prefix}/runs", lambda req: {"items": list_runs(store, min(int(req.query.get("limit", 50)), 200))})
+               lambda req: {"items": list_components(artifacts, req.query.get("robot") or None, req=req)})
+    router.add("GET", f"{prefix}/runs", lambda req: {"items": list_runs(store, min(int(req.query.get("limit", 50)), 200),
+                                                                         visible=isolation.predicate(req, "run", "runId"))})
     router.add("GET", f"{prefix}/runs/{{runId}}", _nf(lambda req: describe_run(store, req.path_params["runId"], launcher)))
     def _compare(req: Request) -> dict[str, Any]:
         ids = [x for x in str(req.query.get("runs", "")).split(",") if x]
