@@ -1817,7 +1817,7 @@ catalog leaves out its trained and imported models (also from the model lists of
 ownership check, so its answer never names another creator. Members may also cancel, retry or delete only the runs, datasets,
 models and training jobs they created. People are not restricted: the web app shows every project's runs and training jobs as
 they happen. Records from before the rule were stamped by
-`infrastructure/scripts/backfill_item_scope.py`. Every call that starts work returns an `estimate` (an upper bound for a run:
+`infrastructure/scripts/backfill_item_scope.py`. Names stay unique across users, so the models and dataset mixtures `rs experiment run` creates are named after the project, a hash of the robots-sim user and the hash of what they are (`candidate._item_name`): a re-created project (a new user) never asks for a name an earlier project's hidden item holds. Every call that starts work returns an `estimate` (an upper bound for a run:
 every episode to its timeout).
 
 ```

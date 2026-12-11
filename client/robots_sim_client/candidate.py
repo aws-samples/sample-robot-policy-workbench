@@ -149,6 +149,15 @@ def _slug(name: str) -> str:
     return s if s[0].isalpha() else "x" + s
 
 
+def _item_name(client: Client, name: str, h: str, kind: str = "") -> str:
+    """The name of a model or mixture an experiment creates: the project, the robots-sim user it runs as and the hash
+    of what it is. Names are unique across users, so a project made again (a new user each time) never meets the name
+    of an item an earlier project made, which its user cannot see (design §9). At most 63 characters."""
+    user = getattr(client, "user", None)
+    tag = f"_{hashlib.sha256(str(user).encode()).hexdigest()[:6]}" if user else ""
+    return f"{_slug(name)[:40]}{tag}_{kind}{h}"
+
+
 def _infra(reason: str) -> bool:
     r = reason.lower()
     return any(m in r for m in INFRA_MARKERS)
@@ -189,7 +198,7 @@ def _dataset(client: Client, store, name: str, ds: Any, log: Callable[[str], Non
     entry = store.read(key)
     if not entry:
         try:
-            d = client.start_dataset(mix=ds["mix"], name=f"{_slug(name)[:40]}_mix_{h}")
+            d = client.start_dataset(mix=ds["mix"], name=_item_name(client, name, h, "mix_"))
         except RsError as e:
             return None, 0.0, f"the mixture was refused: {e}", e.code >= 500
         entry = {"datasetId": d["datasetId"]}
@@ -248,7 +257,7 @@ def prepare(project: Path, spec: dict[str, Any], cand: dict[str, Any], client: C
     key = f"{name}/trainings/{h}.json"
     entry = store.read(key)
     if not entry:
-        body["modelName"] = f"{_slug(name)[:40]}_{h}"
+        body["modelName"] = _item_name(client, name, h)
         try:
             tr = client.start_training(**body)
         except RsError as e:

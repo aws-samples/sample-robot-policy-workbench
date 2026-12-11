@@ -622,3 +622,22 @@ def test_train_takes_a_plugin_with_parameters_and_overrides(capsys):
     assert calls[0][2] == {"recipe": "fauna_sprout_walk", "component": {"bundle": "b" * 32, "git": {}, "params": {"beta": 0.5}},
                            "hyperparameters": {"agent.algorithm.class_name": "HIMPPOKL", "agent.algorithm.lam": 0.9},
                            "modelName": "m1", "iterations": 150, "video": True}
+
+
+def test_experiment_item_names_carry_the_robots_sim_user():
+    """A project made again gets a new robots-sim user: its models and mixtures must not take the names of those an
+    earlier project made, which the new user cannot see (a 409 naming a hidden model)."""
+    from robots_sim_client.candidate import _item_name
+    from robots_sim_contracts.training import NAME_RE
+
+    class C:
+        def __init__(self, user):
+            self.user = user
+
+    h = "884c57158c45"
+    old, new = _item_name(C("ar-sprout-walk-open-051c48"), "sprout-walk-open", h), _item_name(C("ar-sprout-walk-open-20a954"), "sprout-walk-open", h)
+    assert old != new and old.startswith("sprout_walk_open_") and old.endswith("_" + h)
+    assert _item_name(C(None), "sprout-walk-open", h) == "sprout_walk_open_" + h          # a fixed token: no user known
+    assert _item_name(C("u"), "p", h, "mix_").endswith("_mix_" + h)
+    longest = _item_name(C("ar-" + "x" * 40 + "-abcdef"), "x" * 80, h)
+    assert NAME_RE.match(longest), longest
