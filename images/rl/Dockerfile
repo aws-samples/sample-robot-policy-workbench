@@ -37,7 +37,7 @@ RUN uv pip install --python /opt/isaaclab-venv/bin/python --no-deps -e /opt/robo
 # bundle exporter and validator, and its robot model (Git LFS files, checked against their pointers). Same Isaac Lab commit
 # and rsl-rl-lib as this image, so only the packages Isaac Lab's venv lacks are installed, at fauna-lab's locked versions
 # (as fauna-lab's own Dockerfile does). onnxruntime: contracts fauna_runtime.py scores the exported graph.
-ARG FAUNA_LAB_COMMIT=c2457d89cd9d1e49202ee09243384074c3183354
+ARG FAUNA_LAB_COMMIT=6311241887215d7d7588193791928655a777e5ce
 ENV FAUNA_LAB_PATH=/opt/fauna-lab FAUNA_LAB_COMMIT=${FAUNA_LAB_COMMIT}
 COPY images/rl/fetch_fauna_lab.py /tmp/fetch_fauna_lab.py
 RUN set -o pipefail \
