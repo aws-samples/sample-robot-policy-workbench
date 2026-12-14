@@ -10,7 +10,7 @@
 #
 # The user pool is looked up from the deployed CloudFormation stack's outputs, never hard-coded:
 #   ROBOTS_SIM_STACK   stack name   (default RobotsSimPlatform)
-#   ROBOTS_SIM_REGION  region       (default eu-west-2)
+#   ROBOTS_SIM_REGION  region       (default: the profile's region)
 # Password policy: at least 12 characters with upper and lower case letters, a digit and a symbol.
 set -euo pipefail
 
@@ -30,7 +30,8 @@ done
 USERNAME=${ARGS[0]}
 PASSWORD=${ARGS[1]:-}
 STACK=${ROBOTS_SIM_STACK:-RobotsSimPlatform}
-REGION=${ROBOTS_SIM_REGION:-eu-west-2}
+REGION=${ROBOTS_SIM_REGION:-$(aws configure get region 2>/dev/null)}   # not AWS_REGION: shells often export a different default region
+[ -n "$REGION" ] || { echo "no region: set ROBOTS_SIM_REGION or the profile's region" >&2; exit 2; }
 EMAIL_RE='^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$'
 
 if [ -z "$USERNAME" ] || [ ${#USERNAME} -gt 128 ] || [[ "$USERNAME" =~ [[:space:]] ]]; then

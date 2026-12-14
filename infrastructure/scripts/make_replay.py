@@ -34,7 +34,7 @@ def main() -> int:
     ap.add_argument("dataset")
     ap.add_argument("--bucket", help="the data bucket (default: the platform stack's output)")
     ap.add_argument("--stack", default="RobotsSimPlatform")
-    ap.add_argument("--region", default=os.environ.get("ROBOTS_SIM_REGION", "eu-west-2"))
+    ap.add_argument("--region", default=os.environ.get("ROBOTS_SIM_REGION"))
     ap.add_argument("--object", default="Cube", help="the scene object the recorded cube is in robots-sim")
     a = ap.parse_args()
     a.bucket = a.bucket or data_bucket(a.stack, a.region)

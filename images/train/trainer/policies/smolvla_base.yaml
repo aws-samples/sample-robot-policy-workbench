@@ -52,7 +52,7 @@ hardware:
   min_gpu_memory_gb: 24
   checkpoint_gb: 3
   hub_gb: 3                  # smolvla_base (0.9 GB) + SmolVLM2 (2 GB)
-  instance_types: [ml.g7e.2xlarge, ml.g7e.4xlarge, ml.g6e.4xlarge, ml.g6e.2xlarge, ml.g6e.xlarge, ml.g5.4xlarge]   # g7e (RTX PRO 6000, 96 GB) first: the eu-west-2 default
+  instance_types: [ml.g7e.2xlarge, ml.g7e.4xlarge, ml.g6e.4xlarge, ml.g6e.2xlarge, ml.g6e.xlarge, ml.g5.4xlarge]   # g7e (RTX PRO 6000, 96 GB) first: the default
   step_rate:
     L40S: 4.77               # ESTIMATE: smolvla.yaml's measured rate (same model, batch 16); the smoke job re-measures it
 

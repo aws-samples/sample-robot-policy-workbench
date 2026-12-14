@@ -227,8 +227,8 @@ A run shown as **capacity wait** is waiting for EC2 GPU capacity; ECS keeps tryi
 
 ### Prerequisites
 
-- An AWS account with administrator credentials for the deployment, and a CDK-bootstrapped region (default
-  **eu-west-2**): `cdk bootstrap aws://<account>/eu-west-2`.
+- An AWS account with administrator credentials for the deployment, and a CDK-bootstrapped region:
+  `cdk bootstrap aws://<account>/<region>`.
 - A quota for G instances (on-demand "G and VT" vCPUs, at least 8 per concurrent run).
 - Bedrock model access to the agent model (default `eu.anthropic.claude-sonnet-5-5`) in the
   region.
@@ -238,14 +238,20 @@ A run shown as **capacity wait** is waiting for EC2 GPU capacity; ECS keeps tryi
   The image is built in your account from `nvcr.io/nvidia/isaac-sim:6.2.0`.
 
 > If your shell exports `AWS_REGION`/`AWS_DEFAULT_REGION` for another region, `unset` them before running
-> `cdk`. The scripts use `ROBOTS_SIM_REGION` (default `eu-west-2`).
+> `cdk`. The scripts use `ROBOTS_SIM_REGION`, else the profile's default region.
+>
+> Deployment settings are CDK context and are not kept in version control: pass them with `-c key=value` or put them in
+> `infrastructure/cdk/cdk.context.json` (git-ignored), e.g. `{"region": "<region>", "gpuRegions": "<region>,...",
+> "trainingNotOffered": "ml.g6e."}`. `gpuRegions` lists extra regions RL jobs may run in, each set up first with
+> `infrastructure/scripts/add_region.py <region>`; `trainingNotOffered` lists instance-type prefixes SageMaker training does
+> not offer in the region.
 
 ### 1. Platform: sign-in, API, web app, data
 
 ```bash
 (cd web && npm ci && npm run build)                      # required before every platform deploy
 cd infrastructure/cdk && python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
-cdk deploy RobotsSimPlatform -c account=<account-id> -c region=eu-west-2
+cdk deploy RobotsSimPlatform -c account=<account-id> -c region=<region>
 cd ../..
 python infrastructure/scripts/publish_packages.py --bucket <DataBucketName output>
 python infrastructure/scripts/smoke_test_api.py         # throw-away user: auth, catalog, run validation
@@ -255,7 +261,7 @@ Outputs: `WebAppUrl`, `ApiUrl`, `UserPoolId`, `UserPoolClientId`, `DataBucketNam
 them later with:
 
 ```bash
-aws cloudformation describe-stacks --stack-name RobotsSimPlatform --region eu-west-2 --query 'Stacks[0].Outputs'
+aws cloudformation describe-stacks --stack-name RobotsSimPlatform --region <region> --query 'Stacks[0].Outputs'
 ```
 
 Until the fleet exists, the API is in **stub mode** (`GET /v1/me` → `fleet: stub`). Runs are recorded and
@@ -265,7 +271,7 @@ fail immediately with a clear reason; nothing is ever faked.
 
 ```bash
 cd infrastructure/cdk && . .venv/bin/activate
-cdk deploy RobotsSimFleet -c account=<account-id> -c region=eu-west-2     # ≈25 min (AMI build)
+cdk deploy RobotsSimFleet -c account=<account-id> -c region=<region>     # ≈25 min (AMI build)
 cd ../.. && infrastructure/scripts/build_images.sh                         # ≈35 min the first time
 python infrastructure/scripts/smoke_test_api.py --start-run --episodes 2   # /v1/me → fleet: live
 python infrastructure/scripts/chat_session_test.py --robot quadruped        # chat end to end
@@ -321,7 +327,7 @@ The training stack and its images are needed for any training job (section [Trai
 default `build_images.sh` builds only the fleet images; build these too:
 
 ```bash
-cd infrastructure/cdk && cdk deploy RobotsSimTraining -c account=<account-id> -c region=eu-west-2 && cd ../..
+cd infrastructure/cdk && cdk deploy RobotsSimTraining -c account=<account-id> -c region=<region> && cd ../..
 IMAGES="train rl" infrastructure/scripts/build_images.sh    # fine-tuning (≈ 13 GB) and Isaac Lab RL (legged robots, experts)
 IMAGES=simvla infrastructure/scripts/build_images.sh        # optional: SimVLA training and its policy server (after train)
 ```
@@ -368,7 +374,7 @@ Every `/v1` route requires a Cognito **ID token** (`Authorization: Bearer <token
 
 ```bash
 API=<ApiUrl>; CLIENT=<UserPoolClientId>
-TOKEN=$(aws cognito-idp initiate-auth --region eu-west-2 --client-id "$CLIENT" --auth-flow USER_PASSWORD_AUTH \
+TOKEN=$(aws cognito-idp initiate-auth --region <region> --client-id "$CLIENT" --auth-flow USER_PASSWORD_AUTH \
   --auth-parameters USERNAME=alice,PASSWORD="$PASSWORD" --query AuthenticationResult.IdToken --output text)
 ```
 
@@ -596,13 +602,13 @@ training job**. From the API: `POST /v1/trainings`. Design: [design.md §5.10](d
 - **Deploy** (once): the training stack, then the training image (≈ 13 GB, built in CodeBuild):
 
 ```bash
-cd infrastructure/cdk && cdk deploy RobotsSimTraining -c account=<account-id> -c region=eu-west-2
+cd infrastructure/cdk && cdk deploy RobotsSimTraining -c account=<account-id> -c region=<region>
 cd ../.. && IMAGES=train infrastructure/scripts/build_images.sh
 ```
 
   SageMaker quotas: `ml.g7e.2xlarge for training job usage` (1 runs one training job at a time) and `ml.m5.4xlarge for
-  training job usage` for the staging job; new accounts start at 0. `ml.g6e` is not offered for training in eu-west-2
-  (other regions: `-c trainingInstanceTypes=ml.g6e.4xlarge,...`). Runs of a trained model also need the fleet's task role to read `training/*/published/*`
+  training job usage` for the staging job; new accounts start at 0. `ml.g6e` is not offered for training in every region: list such prefixes in the context `trainingNotOffered`, or the
+  types explicitly with `trainingInstanceTypes`. Runs of a trained model also need the fleet's task role to read `training/*/published/*`
   (deploy RobotsSimFleet, pinned as usual) and the control image with LeRobot 0.6.1 (`IMAGES=control build_images.sh`).
 
 | Route | Purpose |
@@ -702,7 +708,7 @@ python -m pytest -q
 
 ## Costs
 
-On-demand prices in eu-west-2; check the [AWS Pricing Calculator](https://calculator.aws/) for current figures.
+On-demand list prices of one region (`contracts/robots_sim_contracts/pricing.py`); check the [AWS Pricing Calculator](https://calculator.aws/) for current figures.
 
 | Item | When | Approx. |
 |---|---|---|
@@ -808,7 +814,7 @@ Instance-level debugging: `infrastructure/scripts/ssm_run.sh <instance-id> - <<<
 | `infrastructure/cdk/` | CDK app: `RobotsSimPlatform`, `RobotsSimFleet` and `RobotsSimTraining` stacks |
 | `infrastructure/ami/` | NVIDIA driver pin for the GPU hosts (595.58.03) |
 | `infrastructure/compose/` | docker compose for a single GPU dev box |
-| `infrastructure/scripts/` | publish packages, build images, `install_policies.py` (train the legged robots' policies after deployment), smoke and chat tests, RL and suite tests (`rl_training_test.py`, `run_compare.py`, `api_get.py`), `cleanup.py`, `warm_fleet.py`, `make_replay.py`, SSM and dev-box helpers (`ssm_run.sh`, `push_code.sh`), the dev bench (`dev_job.py`: scripts run inside the deployed RL image without a rebuild) and the render probe of the Sprout clip (`render_probe.py`), the standalone check |
+| `infrastructure/scripts/` | publish packages, build images, `install_policies.py` (train the legged robots' policies after deployment), smoke and chat tests, RL and suite tests (`rl_training_test.py`, `run_compare.py`, `api_get.py`), `cleanup.py`, `warm_fleet.py`, `make_replay.py`, SSM and dev-box helpers (`ssm_run.sh`, `push_code.sh`), the dev bench (`dev_job.py`: scripts run inside the deployed RL image without a rebuild), `add_region.py` (a GPU region for RL jobs, design §5.11) and the render probe of the Sprout clip (`render_probe.py`), the standalone check |
 | `scripts/` | `new_package.py` (scaffold a package), `validate_packages.py` (check packages), `add_hf_model.py` (a Hub checkpoint as a model package), `make_policy_bundle.py`, `fetch_assets.py`, `bridge_check.py`, `check_final_state.py` (documents describe the current state), `check_secrets.py` (secret scan against `.secrets.baseline`), `add_user.sh` |
 | `tests/` | offline tests (`python -m pytest`); `tests/fixtures/` holds a placeholder model package, not a policy |
 | `docs/` | `design.md` (architecture, as built), `extending.md` (adding scenes, robots, control stacks), `standalone.md` (control stack on its own), `architecture.drawio` + `.png` (the architecture diagram) |

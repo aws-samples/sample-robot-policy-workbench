@@ -36,7 +36,7 @@ hardware:
   min_gpu_memory_gb: 24
   checkpoint_gb: 2.4            # per saved checkpoint incl. optimizer state, for sm_jobs.volume_gb (ESTIMATE: 263M params fp32 + Adam)
   hub_gb: 0                 # staged hub channel size (0 = nothing staged)
-  instance_types: [ml.g7e.2xlarge, ml.g7e.4xlarge, ml.g6e.4xlarge, ml.g6e.2xlarge, ml.g6e.xlarge, ml.g6.4xlarge, ml.g5.4xlarge]   # robots-sim: g7e first (RTX PRO 6000, 96 GB; ml.g6e is not offered for training in eu-west-2; 48 GB or more preferred until measured)
+  instance_types: [ml.g7e.2xlarge, ml.g7e.4xlarge, ml.g6e.4xlarge, ml.g6e.2xlarge, ml.g6e.xlarge, ml.g6.4xlarge, ml.g5.4xlarge]   # robots-sim: g7e first (RTX PRO 6000, 96 GB; ml.g6e is not offered for training in the region it was checked in; 48 GB or more preferred until measured)
   step_rate:
     L40S: 6.25             # measured, 200-step smoke, batch 16, two 480x360 cameras
     RTX PRO 6000: 7.0      # robots-sim: ml.g7e.2xlarge, batch 16, two 640x480 cameras

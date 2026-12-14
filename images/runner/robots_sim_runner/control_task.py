@@ -8,7 +8,7 @@ its own IP. The runner stops it when the run ends; the stopped-task watcher stop
 
 Configured by ``CONTROL_TASKS`` (JSON, written by the fleet stack into the simulation task definition):
 
-    {"cluster": "...", "securityGroups": ["sg-..."], "subnets": {"eu-west-2a": "subnet-...", ...},
+    {"cluster": "...", "securityGroups": ["sg-..."], "subnets": {"<az>": "subnet-...", ...},
      "families": {"cpu": {"taskDefinition": "robots-sim-control-cpu", "capacityProvider": "FARGATE"},
                   "gpu": {"taskDefinition": "robots-sim-control-gpu", "capacityProvider": "robots-sim-control-gpu"}},
      "container": "control", "port": 8082, "bridgePort": 7447}

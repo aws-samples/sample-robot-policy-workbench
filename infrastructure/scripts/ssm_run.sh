@@ -4,7 +4,8 @@
 # The script runs as root under bash. Output is truncated by SSM at 24 kB; write long logs to files.
 set -euo pipefail
 IID=$1; SRC=${2:--}; TIMEOUT=${3:-600}
-REGION=${ROBOTS_SIM_REGION:-eu-west-2}   # not AWS_REGION: shells often export a different default region
+REGION=${ROBOTS_SIM_REGION:-$(aws configure get region 2>/dev/null)}   # not AWS_REGION: shells often export a different default region
+[ -n "$REGION" ] || { echo "no region: set ROBOTS_SIM_REGION or the profile's region" >&2; exit 2; }
 BODY=$(if [ "$SRC" = - ]; then cat; else cat "$SRC"; fi)
 PARAMS=$(python3 -c 'import json,sys; print(json.dumps({"commands":["#!/bin/bash", "cat > /tmp/ssm_cmd.sh <<'"'"'__SSM_EOF__'"'"'", sys.stdin.read(), "__SSM_EOF__", "bash /tmp/ssm_cmd.sh"], "executionTimeout":[sys.argv[1]]}))' "$TIMEOUT" <<<"$BODY")
 CID=$(aws ssm send-command --region "$REGION" --instance-ids "$IID" --document-name AWS-RunShellScript \

@@ -32,7 +32,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("robots", nargs="+")
     ap.add_argument("--stack", default="RobotsSimPlatform")
-    ap.add_argument("--region", default=os.environ.get("ROBOTS_SIM_REGION", "eu-west-2"))
+    ap.add_argument("--region", default=os.environ.get("ROBOTS_SIM_REGION"))
     ap.add_argument("--controller", default="nav2_waypoints")
     ap.add_argument("--scene", default="warehouse_demo")
     ap.add_argument("--task", default="waypoint_nav")

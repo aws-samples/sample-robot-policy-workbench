@@ -15,7 +15,7 @@ from robots_sim_contracts.training import (HUB_STAGE_INSTANCE, INSTANCES, KEEP_C
                                            RL_RECIPES, capacity_error, fallback_types, is_rl, rl_estimate_hours,
                                            rl_max_runtime_seconds, SMOKE_STEPS, TRAINING_ITEM, checkpoint_prefix,
                                            estimate_hours, hub_s3_prefix, job_name, kept_checkpoints,
-                                           max_runtime_seconds, training_s3_prefix)
+                                           max_runtime_seconds, slot, training_s3_prefix)
 
 from . import component_training as ct
 from .runs import RunStore
@@ -136,23 +136,31 @@ def _fauna_lab_hps(hp: dict[str, Any], r: dict[str, Any], t: dict[str, Any], *, 
 _TRAINER_HPS = {trainers.FAUNA_LAB: _fauna_lab_hps}
 
 
-def _rl_spec(backend: TrainingBackend, t: dict[str, Any], stage: str, *, max_runtime_s: int) -> dict[str, Any]:
+def _rl_spec(backend: TrainingBackend, t: dict[str, Any], stage: str, *, max_runtime_s: int,
+             region: str | None = None) -> dict[str, Any]:
+    """The RL job's request. In a GPU ``region`` the job runs with that region's role and image replica; its data stays in
+    the home bucket (hyperparameters name it, the trainer reads and writes it across regions; an RL job has no input
+    channel, and SageMaker requires those to be in the job's region)."""
     cfg = backend.config()
+    rcfg = backend.region_config(region) if region else cfg
+    if region and not rcfg.get("roleArn"):
+        raise RuntimeError(f"region {region} has no training config (infrastructure/scripts/add_region.py {region})")
     bucket = cfg["bucket"]
-    image = backend.rl_image_uri()
+    image = backend.rl_image_uri(region) if region else backend.rl_image_uri()
     if not image:
-        raise RuntimeError("the RL training image is not built yet (infrastructure/scripts/build_images.sh with IMAGES=rl)")
+        raise RuntimeError("the RL training image is not built yet (infrastructure/scripts/build_images.sh with IMAGES=rl)"
+                           + (f"; or not yet replicated to {region}" if region else ""))
     tid = t["trainingId"]
     return {
         "TrainingJobName": job_name(tid, stage),
         "AlgorithmSpecification": {"TrainingImage": image, "TrainingInputMode": "File",
                                    "MetricDefinitions": RL_METRIC_DEFINITIONS},
-        "RoleArn": cfg["roleArn"], "HyperParameters": _rl_hps(
+        "RoleArn": rcfg["roleArn"], "HyperParameters": _rl_hps(
             t, smoke=stage == "smoke", publish_s3=f"s3://{bucket}/{checkpoint_prefix(tid, stage)}{t['recipe']}/published/",
             bucket=bucket),
         "OutputDataConfig": {"S3OutputPath": f"s3://{bucket}/{training_s3_prefix(tid)}{stage}/output/"},
         # no CheckpointConfig: the job uploads its bundle itself (images/rl/trainer/rl_job.py says why)
-        "ResourceConfig": {"InstanceType": t["instanceType"], "InstanceCount": 1, "VolumeSizeInGB": int(cfg.get("volumeGb") or 100)},
+        "ResourceConfig": {"InstanceType": t["instanceType"], "InstanceCount": 1, "VolumeSizeInGB": int(rcfg.get("volumeGb") or 100)},
         "StoppingCondition": {"MaxRuntimeInSeconds": int(max_runtime_s)},
         # Isaac Sim loads robot USD and RTX configuration from NVIDIA's asset server at run time (wiki: isaac-asset-server
         # dependency), so unlike the fine-tuning jobs this one needs internet access.
@@ -187,11 +195,12 @@ def _hps(t: dict[str, Any], *, smoke: bool) -> dict[str, str]:
     return {k: str(v) for k, v in hp.items()}
 
 
-def _spec(backend: TrainingBackend, t: dict[str, Any], stage: str, *, max_runtime_s: int, attempt: int = 1) -> dict[str, Any]:
+def _spec(backend: TrainingBackend, t: dict[str, Any], stage: str, *, max_runtime_s: int, attempt: int = 1,
+          region: str | None = None) -> dict[str, Any]:
     if t["recipe"] == ct.RECIPE:
         return ct.spec(backend, t, stage, max_runtime_s=max_runtime_s, attempt=attempt)
     if is_rl(t["recipe"]):
-        spec = _rl_spec(backend, t, stage, max_runtime_s=max_runtime_s)
+        spec = _rl_spec(backend, t, stage, max_runtime_s=max_runtime_s, region=region)
         spec["TrainingJobName"] = job_name(t["trainingId"], stage, attempt)
         return spec
     cfg = backend.config()
@@ -291,29 +300,41 @@ def _time_limit(t: dict[str, Any], stage: str, extra: dict[str, Any]) -> int:
 
 
 def _busy_types(store: RunStore, but: str | None = None) -> set[str]:
-    """Instance types an active robots-sim training job holds (the account's quota is one per type)."""
+    """Slots (``slot()``: an instance type, and its region when not the home one) an active robots-sim training job holds
+    (the account's quota is one per type and region)."""
     items = list(store.list_items(TRAINING_ITEM))
-    busy = {i.get("instanceType") for i in items
+    busy = {slot(i["instanceType"], i.get("region")) for i in items
             if i.get("status") in ("queued", "running") and i.get("trainingId") != but and i.get("instanceType")}
     # a demo clip being rendered for a finished training holds an instance of its own
     return busy | {(i.get("demo") or {}).get("instanceType") for i in items
                    if (i.get("demo") or {}).get("status") == "running" and i.get("trainingId") != but} - {None}
 
 
-def _chain(backend: TrainingBackend, t: dict[str, Any]) -> list[str]:
-    """The training's instance type, then the recipe's next types that run the same job (design §5.11)."""
+def _chain(backend: TrainingBackend, t: dict[str, Any], regions: bool = False) -> list[str]:
+    """The training's instance type, then the recipe's next types that run the same job (design §5.11). With ``regions``
+    (an RL job's smoke and train stages), the same types in each GPU region follow the home ones, as ``slot()`` values:
+    a type that is busy or out of capacity at home moves the job to another region."""
     r = RL_RECIPES.get(t["recipe"]) or RECIPES.get(t["recipe"]) or {}
     allowed = _instance_types(backend, t["recipe"])
     first = t.get("preferredInstanceType") or t["instanceType"]
     after = fallback_types(allowed, first, min_gpu_memory_gb=int(r.get("min_gpu_memory_gb") or 0))
     if not t.get("allowFallback", True):
         after = []
-    return [first] + [i for i in after if i != first]
+    home = [first] + [i for i in after if i != first]
+    if not (regions and is_rl(t["recipe"]) and t.get("allowFallback", True)):
+        return home
+    out = list(home)
+    for region in backend.regions():
+        theirs = backend.region_config(region).get("instanceTypes") or []
+        if not theirs or not backend.rl_image_uri(region):      # not set up, or the image not replicated there yet
+            continue
+        out += [slot(i, region) for i in home if i in theirs]
+    return out
 
 
 def _chain_free(store: RunStore, backend: TrainingBackend, t: dict[str, Any]) -> bool:
     busy = _busy_types(store, but=t["trainingId"])
-    return any(i not in busy for i in _chain(backend, t))
+    return any(i not in busy for i in _chain(backend, t, regions=True))
 
 
 CAPACITY_FALLBACK_S = int(os.environ.get("TRAINING_CAPACITY_FALLBACK_S", str(15 * 60)))

@@ -16,7 +16,7 @@ x-common-env: &common
   SCENE: ${SCENE:-warehouse_demo}
   ROS_DOMAIN_ID: ${ROS_DOMAIN_ID:-0}
   SIM_CONTROL_DOMAIN_ID: ${SIM_CONTROL_DOMAIN_ID:-77}
-  AWS_REGION: ${AWS_REGION:-eu-west-2}
+  AWS_REGION: ${AWS_REGION:?set AWS_REGION}
   BRIDGE_USER: robots-sim
   BRIDGE_PASSWORD: ${BRIDGE_PASSWORD:-dev-only-bridge-password}
   CONTROL_TOKEN: ${CONTROL_TOKEN:-dev-only-control-token}

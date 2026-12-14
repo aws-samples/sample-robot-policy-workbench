@@ -28,7 +28,7 @@ from smoke_test_api import call  # noqa: E402
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--stack", default="RobotsSimPlatform")
-    ap.add_argument("--region", default=os.environ.get("ROBOTS_SIM_REGION", "eu-west-2"))
+    ap.add_argument("--region", default=os.environ.get("ROBOTS_SIM_REGION"))
     ap.add_argument("--recipe", default="isaaclab_cartpole")
     ap.add_argument("--iterations", type=int)
     ap.add_argument("--num-envs", type=int)

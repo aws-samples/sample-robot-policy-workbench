@@ -153,7 +153,7 @@ def main() -> int:
     ap.add_argument("--bucket", required=True)
     ap.add_argument("--prefix", default="packages")
     ap.add_argument("--packages", default=str(ROOT / "packages"))
-    ap.add_argument("--region", default=os.environ.get("ROBOTS_SIM_REGION", "eu-west-2"))
+    ap.add_argument("--region", default=os.environ.get("ROBOTS_SIM_REGION"))
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--skip-validation", action="store_true", help="publish even if scripts/validate_packages.py fails")
     ap.add_argument("--profile", help="AWS profile (default: the environment's)")

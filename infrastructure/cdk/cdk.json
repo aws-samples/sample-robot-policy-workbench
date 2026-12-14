@@ -1,7 +1,6 @@
 {
   "app": "python3 app.py",
   "context": {
-    "region": "eu-west-2",
     "retainData": "true",
     "@aws-cdk/aws-iam:minimizePolicies": true,
     "@aws-cdk/core:checkSecretUsage": true,

@@ -62,10 +62,11 @@ def _public(t: dict[str, Any], backend: TrainingBackend) -> dict[str, Any]:
         out["controlStacks"] = ["component"] if out.get("kind") == "component" else []
     if out.get("kind") == "component":
         out.setdefault("policyType", "component")
-    region = os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION") or "eu-west-2"
+    home = os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION")
     for stage, s in (out.get("stages") or {}).items():
         job = s.get("job")
-        if job:
+        region = s.get("region") or home                    # a job in a GPU region is read in that region's console
+        if job and region:
             s["consoleUrl"] = f"https://{region}.console.aws.amazon.com/sagemaker/home?region={region}#/jobs/{job}"
             s["logsUrl"] = (f"https://{region}.console.aws.amazon.com/cloudwatch/home?region={region}#logsV2:log-groups/"
                             f"log-group/$252Faws$252Fsagemaker$252FTrainingJobs$3FlogStreamNameFilter$3D{job}")

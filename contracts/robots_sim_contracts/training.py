@@ -39,7 +39,7 @@ SMOLVLM2 = {"repo": "HuggingFaceTB/SmolVLM2-500M-Video-Instruct", "revision": "7
 # process on one GPU, a multi-GPU type costs more for the same step rate.
 INSTANCES = {
     # RTX PRO Server 6000 (Blackwell, sm_120: the trainer image's torch 2.8 cu129 is built for it); the default where
-    # ml.g6e is not offered for training (eu-west-2). No step rate measured yet: the smoke test measures it.
+    # ml.g6e is not offered for training in every region (CDK context trainingNotOffered). No step rate measured yet: the smoke test measures it.
     "ml.g7e.2xlarge": ("RTX PRO 6000", 96, 1), "ml.g7e.4xlarge": ("RTX PRO 6000", 96, 1),
     "ml.g7e.8xlarge": ("RTX PRO 6000", 96, 1),
     "ml.g6e.xlarge": ("L40S", 48, 1), "ml.g6e.2xlarge": ("L40S", 48, 1), "ml.g6e.4xlarge": ("L40S", 48, 1),
@@ -186,6 +186,17 @@ def fallback_types(chain: list[str], current: str | None, *, min_gpu_memory_gb: 
     n = INSTANCES[current][2]
     after = chain[chain.index(current) + 1:] if current in chain else list(chain)
     return [i for i in after if i in INSTANCES and INSTANCES[i][2] == n and INSTANCES[i][1] >= min_gpu_memory_gb]
+
+
+def slot(instance: str, region: str | None = None) -> str:
+    """A place a job can run: an instance type in the home region (``ml.g7e.4xlarge``) or in another GPU region
+    (``ml.g7e.4xlarge@<region>``). The account's quota, and so the "busy" rule, is per type and region."""
+    return f"{instance}@{region}" if region else instance
+
+
+def split_slot(value: str) -> tuple[str, str | None]:
+    instance, _, region = (value or "").partition("@")
+    return instance, region or None
 
 
 CAPACITY_MESSAGE = re.compile(r"capacity|ResourceLimitExceeded|resource limit", re.I)

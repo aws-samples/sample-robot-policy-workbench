@@ -3,7 +3,7 @@
 Cognito user starts an operator_chat session with the fm_agent control stack, sends a few messages, prints the
 agent's replies and tool calls, ends the session with /end and prints the verdict. The user is deleted afterwards.
 
-    chat_session_test.py [--robot rover] [--stack RobotsSimPlatform] [--region eu-west-2] [--message "..."]...
+    chat_session_test.py [--robot rover] [--stack RobotsSimPlatform] [--region <region>] [--message "..."]...
 
 A cold fleet first starts a GPU instance (several minutes); the script waits up to --ready-timeout for the agent.
 """
@@ -27,7 +27,7 @@ DEFAULT_MESSAGES = ["Where are you right now?", "Please drive to the loading bay
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--stack", default="RobotsSimPlatform")
-    ap.add_argument("--region", default=os.environ.get("ROBOTS_SIM_REGION", "eu-west-2"))
+    ap.add_argument("--region", default=os.environ.get("ROBOTS_SIM_REGION"))
     ap.add_argument("--robot", default="rover")
     ap.add_argument("--message", action="append", help="operator message (repeatable; default: a 3-message script)")
     ap.add_argument("--ready-timeout", type=int, default=1800)

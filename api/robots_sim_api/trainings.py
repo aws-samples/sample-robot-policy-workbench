@@ -36,8 +36,8 @@ from robots_sim_contracts.training import (HUB_STAGE_INSTANCE, RECIPES, RL_BUNDL
                                            RL_RECIPES, capacity_error, expert_dataset_item, is_rl,
                                            rl_media, rl_model_doc, rl_result, rl_smoke_gate, TRAINING_ITEM,
                                            checkpoint_prefix, estimate_hours, held_out_result, job_name,
-                                           parse_job_name, published_prefix, smoke_gate, trained_model_doc,
-                                           training_s3_prefix)
+                                           parse_job_name, published_prefix, slot, smoke_gate, split_slot,
+                                           trained_model_doc, training_s3_prefix)
 
 from . import isolation
 from . import catalog
@@ -204,6 +204,11 @@ def trained_models(store: RunStore) -> list[dict[str, Any]]:
 
 
 
+def _rk(region: str | None) -> dict[str, Any]:
+    """Keyword for the backend calls of a job in a GPU region: nothing for the home region."""
+    return {"region": region} if region else {}
+
+
 def _start(store: RunStore, backend: TrainingBackend, t: dict[str, Any], stage: str, *,
            skip: tuple[str, ...] = (), busy: set[str] | None = None, **extra: Any) -> dict[str, Any]:
     """Start a stage's SageMaker job. Smoke and train stages fall back along the recipe's instance types when one is
@@ -217,14 +222,16 @@ def _start(store: RunStore, backend: TrainingBackend, t: dict[str, Any], stage: 
     attempt = max(int(prev.get("attempt") or 1) + 1 if prev.get("job") else 1, len(attempts) + 1)
     busy = _busy_types(store, but=tid) if busy is None else busy
     types = [t["instanceType"]] if stage == "stage" else \
-        [i for i in _chain(backend, t) if i not in skip and i not in busy]
-    for inst in types:
+        [i for i in _chain(backend, t, regions=True) if i not in skip and i not in busy]
+    for place in types:
+        inst, region = split_slot(place)                  # an instance type in the home region, or in a GPU region
+        rk = {"region": region} if region else {}
         tt = {**t, "instanceType": inst}
         ex = dict(extra)
         cap = _time_limit(tt, stage, ex)
         name = job_name(tid, stage, attempt)
         try:
-            backend.create_job(_spec(backend, tt, stage, max_runtime_s=cap, attempt=attempt))
+            backend.create_job(_spec(backend, tt, stage, max_runtime_s=cap, attempt=attempt, **rk), **rk)
         except JobExists:
             pass                                      # started already (an event and a poll raced): nothing to do
         except Exception as e:  # noqa: BLE001 - reported on the item, never a 500
@@ -232,32 +239,36 @@ def _start(store: RunStore, backend: TrainingBackend, t: dict[str, Any], stage: 
             # error than "name exists" first (ResourceLimitExceeded: the winner's job holds the only instance of the
             # quota). The name is deterministic: if a job of that name exists, this stage has started.
             try:
-                exists = backend.describe(name) is not None
+                exists = backend.describe(name, **rk) is not None
             except Exception:  # noqa: BLE001
                 exists = False
             if not exists:
                 if stage != "stage" and capacity_error(str(e)):
-                    attempts.append({"instanceType": inst, "job": name, "reason": str(e)[:300], "at": _now_iso()})
+                    attempts.append({"instanceType": inst, "job": name, "reason": str(e)[:300], "at": _now_iso(),
+                                     **({"region": region} if region else {})})
                     attempt += 1
                     continue
                 stages[stage] = {"job": name, "status": "Failed", "failureReason": str(e)[:500], "endedAt": _now_iso(),
-                                 "instanceType": inst, "attempts": attempts}
+                                 "instanceType": inst, "attempts": attempts, **({"region": region} if region else {})}
                 _set(store, tid, {"status": "failed", "stage": stage, "stages": stages, "finishedAt": _now_iso(),
                                   "failureReason": f"could not start the {stage} job: {e}"[:2000], **ex})
                 return _get(store, tid)
         stages[stage] = {"job": name, "status": "InProgress", "startedAt": _now_iso(),
                          "instanceType": HUB_STAGE_INSTANCE if stage == "stage" else inst,
-                         "attempt": attempt, **({"attempts": attempts} if attempts else {})}
+                         "attempt": attempt, **({"attempts": attempts} if attempts else {}),
+                         **({"region": region} if region else {})}
         moved = {"instanceType": inst, "preferredInstanceType": t.get("preferredInstanceType") or t["instanceType"]} \
             if inst != t["instanceType"] else {}
+        if region or t.get("region"):
+            moved["region"] = region                      # where the training's current job runs (None: the home region)
         _set(store, tid, {"status": "running", "stage": stage, "stages": stages, "waitingStage": None,
                           "waitingReason": None, **moved, **ex})
         return _get(store, tid)
     # no instance type could start now: wait for one (start_waiting, on every job event and list)
     stages[stage] = {**prev, "status": "Waiting", "attempts": attempts, "attempt": attempt - 1 if attempts else 0,
                      "job": None}
-    why = "; ".join(f"{a['instanceType']}: {a['reason'][:120]}" for a in attempts[-3:]) or \
-        f"every instance type it can use is busy ({sorted(busy & set(_chain(backend, t)))})"
+    why = "; ".join(f"{slot(a['instanceType'], a.get('region'))}: {a['reason'][:120]}" for a in attempts[-3:]) or \
+        f"every instance type it can use is busy ({sorted(busy & set(_chain(backend, t, regions=True)))})"
     _set(store, tid, {"status": "waiting", "stage": stage, "stages": stages, "waitingStage": stage,
                       "waitingReason": why[:1000], **extra})
     return _get(store, tid)
@@ -519,13 +530,14 @@ def advance(store: RunStore, backend: TrainingBackend, training_id: str, desc: d
         return t
     stage = t["stage"]
     name = (t.get("stages") or {}).get(stage, {}).get("job") or job_name(training_id, stage)
+    rk = _rk((t.get("stages") or {}).get(stage, {}).get("region"))
     if desc is None or desc.get("TrainingJobName") != name:
-        desc = backend.describe(name)
+        desc = backend.describe(name, **rk)
     if not desc:
         return t
     status = desc.get("TrainingJobStatus")
     if status in ("Completed", "Failed", "Stopped") and not desc.get("BillableTimeInSeconds"):
-        desc = backend.describe(name) or desc         # an event carries no billing or timing: the job's own record does
+        desc = backend.describe(name, **rk) or desc   # an event carries no billing or timing: the job's own record does
     if status in ("Failed", "Stopped"):
         _job_failed(store, t, stage, desc)
     elif status == "Completed":
@@ -549,16 +561,18 @@ def _move_stage(store: RunStore, backend: TrainingBackend, t: dict[str, Any], st
     With no other type to try, the job keeps waiting where it is."""
     cur = (t.get("stages") or {}).get(stage) or {}
     inst = cur.get("instanceType") or t["instanceType"]
+    here = slot(inst, cur.get("region"))
     busy = _busy_types(store, but=t["trainingId"])
-    if not [i for i in _chain(backend, t) if i != inst and i not in busy]:
+    if not [i for i in _chain(backend, t, regions=True) if i != here and i not in busy]:
         return t
-    backend.stop(job)
+    backend.stop(job, **_rk(cur.get("region")))
     attempts = list(cur.get("attempts") or []) + [{"instanceType": inst, "job": job, "reason": (msg or "")[:300],
-                                                    "at": _now_iso(), "stopped": True}]
+                                                    "at": _now_iso(), "stopped": True,
+                                                    **({"region": cur["region"]} if cur.get("region") else {})}]
     stages = {**(t.get("stages") or {}), stage: {**cur, "attempts": attempts}}
     t = {**t, "stages": stages}
-    print(f"[trainings] {t['trainingId']} {stage}: no {inst} capacity after {CAPACITY_FALLBACK_S}s; moving", flush=True)
-    return _start(store, backend, t, stage, skip=(inst,), busy=busy)
+    print(f"[trainings] {t['trainingId']} {stage}: no {here} capacity after {CAPACITY_FALLBACK_S}s; moving", flush=True)
+    return _start(store, backend, t, stage, skip=(here,), busy=busy)
 
 
 # ----------------------------------------------------------------------------- the demo clip, on demand
@@ -655,19 +669,20 @@ def start_waiting(store: RunStore, backend: TrainingBackend) -> list[str]:
     if backend.mode != "live":
         return []
     items = [to_json_safe(i) for i in store.list_items(TRAINING_ITEM)]
-    busy = {i.get("instanceType") for i in items if i.get("status") in ("queued", "running")}
+    busy = {slot(i["instanceType"], i.get("region")) for i in items
+            if i.get("status") in ("queued", "running") and i.get("instanceType")}
     started = []
     for t in sorted((i for i in items if i.get("status") == "waiting"), key=lambda i: i["trainingId"]):
         if t.get("stopRequested"):
             continue
-        if all(i in busy for i in _chain(backend, t)):
+        if all(i in busy for i in _chain(backend, t, regions=True)):
             continue
         stage = t.get("waitingStage") or ("smoke" if t.get("smoke", True) else "train")
         if not t.get("waitingStage") and not is_rl(t["recipe"]) and not _staged(backend, t["recipe"]):
             stage = "stage"                  # a fine-tuning job copies the base weights first (as create_training does)
         after = _start(store, backend, t, stage, busy=busy)
         if after.get("status") == "running":
-            busy.add(after.get("instanceType"))
+            busy.add(slot(after.get("instanceType"), after.get("region")))
             started.append(t["trainingId"])
     for t in sorted((i for i in items if (i.get("demo") or {}).get("status") == "waiting"), key=lambda i: i["trainingId"]):
         if all(i in busy for i in _chain(backend, t)):
@@ -719,7 +734,7 @@ def cancel_training(store: RunStore, backend: TrainingBackend, training_id: str,
     _set(store, training_id, {"stopRequested": True, "stopRequestedBy": user})
     job = (t.get("stages") or {}).get(t.get("stage") or "", {}).get("job")
     if job and t.get("status") != "waiting":
-        backend.stop(job)
+        backend.stop(job, **_rk((t.get("stages") or {}).get(t.get("stage") or "", {}).get("region")))
     else:
         _set(store, training_id, {"status": "cancelled", "finishedAt": _now_iso()})
     return _public(_get(store, training_id), backend)
@@ -767,9 +782,9 @@ def training_logs(store: RunStore, backend: TrainingBackend, training_id: str, s
     t = _get(store, training_id)
     stage = _stage_of(t, stage)
     job = ((t.get("stages") or {}).get(stage) or {}).get("job")
-    lines = tail(backend, job, limit) if job else []
-    return {"stage": stage, "job": job, "lines": lines, **({"logsUrl": _public(t, backend)["stages"][stage]["logsUrl"]}
-                                                          if job else {})}
+    lines = tail(backend, job, limit, region=((t.get("stages") or {}).get(stage) or {}).get("region")) if job else []
+    url = _public(t, backend)["stages"][stage].get("logsUrl") if job else None      # none without a known region
+    return {"stage": stage, "job": job, "lines": lines, **({"logsUrl": url} if url else {})}
 
 
 def register_routes(router: Router, store: RunStore, backend: TrainingBackend, artifacts: ArtifactStore,

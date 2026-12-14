@@ -1306,6 +1306,22 @@ capture variants of the Sprout clip, each its own Isaac Lab process (Kit setting
 on one GPU, each measured frame by frame (physics, Fabric and USD poses, and the robot's pixels in an instance-id segmentation
 of the rendered frame; `images/rl/trainer/fauna_render_probe*.py`, `fauna_render_check.py`).
 
+**GPU regions.** G instances are often out of capacity in the home region, so an RL job may run in other regions, listed in
+the CDK context `gpuRegions` (deployment configuration, not under version control). Only SageMaker, its logs and its metrics are regional; the data stays in the home bucket: an RL job
+has no input channel (SageMaker requires channels to be in the job's region: checked, a channel in a home-region bucket is refused), its hyperparameters name home-bucket URIs and the trainer reads and writes them across regions.
+`infrastructure/scripts/add_region.py <region>` sets a region up (idempotent): a registry replication rule copying every
+`robots-sim/*` image to the region, a regional bucket (the dev bench's code channel and job output), a SageMaker role
+`RobotsSimTrainingRegional-<region>` (trust for that region; the home role's permissions with the region swapped), an SSM
+`/robots-sim/training/config` and image parameters there (regional instance types: those with a training quota of 1 or more), and
+a rule forwarding training-job state changes to the home event bus, where the watcher Lambda already listens. The CDK context
+`gpuRegions` gives the home config's `regions` field and the API's permissions for them.
+In the API, a place a job can run is a **slot** (`slot()`, `robots_sim_contracts.training`): an instance type, plus `@<region>`
+when not at home. For an RL job's smoke and train stages the fallback chain is the home types, then the same types in each
+region that has a config and a replicated image; "busy" is per slot (the quota is per type and region). The training and its
+stage record the `region` the job runs in; polls, events, cancel, logs, metrics and the console links use it. Fine-tuning,
+demo and evaluation jobs stay in the home region (they use input channels). `dev_job.py` takes the
+region from `ROBOTS_SIM_REGION`.
+
 ### 5.12 The control loop: strands-robots `Robot.run`
 
 Every learned-policy stack for an arm runs one loop, the one of the strands-robots library (`strands-robots` 0.6,
@@ -1702,7 +1718,8 @@ durations, infrastructure failures) are aggregated when the run is read, not sto
 ## 8. AWS deployment
 
 One CDK app (`infrastructure/cdk`, aws-cdk-lib 2.275.0) with three stacks. The region is a context value
-(`-c region=…`, default eu-west-2); nothing in the app names an account.
+(`-c region=…` or `cdk.context.json`, which is not under version control, as are all deployment settings); nothing in the
+app names an account or a region.
 
 **RobotsSimPlatform**
 - Cognito user pool: plain usernames, case-insensitive, email optional; no self sign-up; admin-created users

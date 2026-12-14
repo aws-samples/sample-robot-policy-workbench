@@ -37,7 +37,7 @@ from robots_sim_contracts.packages import load_robot, load_scene  # noqa: E402
 from .base import EPISODE_DIR, Episode, Robot, log  # noqa: E402
 
 PACKAGES = Path(os.environ.get("PACKAGES_DIR", "/packages"))
-REGION = os.environ.get("AWS_REGION", "eu-west-2")
+REGION = os.environ.get("AWS_REGION") or None          # None: the SDK's default region
 MODEL_ID = os.environ.get("AGENT_MODEL_ID") or "eu.anthropic.claude-sonnet-5-5"
 MAX_CALLS = int(os.environ.get("AGENT_MAX_TOOL_CALLS", "30"))
 

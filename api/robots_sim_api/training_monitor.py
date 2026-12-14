@@ -250,9 +250,10 @@ def monitor(t: dict[str, Any], stage: str, backend: Any, joint_names: list[str],
     name = st.get("job")
     if not name:
         return {"stage": stage, "available": False}
-    desc = backend.describe(name)
+    rk = {"region": st["region"]} if st.get("region") else {}          # a job in a GPU region: its logs and metrics are there
+    desc = backend.describe(name, **rk)
     job = job_view(desc, now)
-    logv = log_view(backend.log_events(name, LOG_PATTERN))
+    logv = log_view(backend.log_events(name, LOG_PATTERN, **rk))
     pts = logv["series"]
     last = pts[-1] if pts else None
     progress = None
@@ -266,7 +267,7 @@ def monitor(t: dict[str, Any], stage: str, backend: Any, joint_names: list[str],
             progress["etaS"] = 0 if job["status"] == "Completed" else None
     hw = {}
     if job and job.get("startedAt"):
-        hw = backend.metric_data(name, HOST_METRICS, job["startedAt"] - 60, (job.get("endedAt") or now) + 60)
+        hw = backend.metric_data(name, HOST_METRICS, job["startedAt"] - 60, (job.get("endedAt") or now) + 60, **rk)
     base = f"{checkpoint_prefix(t['trainingId'], stage)}{t['recipe']}/"
     objects = backend.list_objects(base)
     ckpts = checkpoints_view(objects, base + "train/checkpoints/")
@@ -286,8 +287,8 @@ def monitor(t: dict[str, Any], stage: str, backend: Any, joint_names: list[str],
             "health": health(job, logv, hw, evals, progress, smoke_rate, now), "generatedAt": now}
 
 
-def tail(backend: Any, job: str, limit: int = 200) -> list[dict[str, Any]]:
+def tail(backend: Any, job: str, limit: int = 200, region: str | None = None) -> list[dict[str, Any]]:
     """The last ``limit`` log lines, progress bars left out (an old job's log is mostly bars)."""
-    events = backend.log_tail(job, limit=min(10000, limit * 20))
+    events = backend.log_tail(job, limit=min(10000, limit * 20), **({"region": region} if region else {}))
     lines = [(ts, m) for ts, m in events if not (parse_tqdm(m) and " step:" not in m and "INFO" not in m)]
     return [{"t": ts / 1000, "message": m[:2000]} for ts, m in lines[-limit:]]

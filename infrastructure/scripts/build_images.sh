@@ -11,7 +11,7 @@
 #   IMAGES=rl infrastructure/scripts/build_images.sh            # the Isaac Lab RL image (RobotsSimTraining stack, design §5.11)
 #   IMAGES=simvla infrastructure/scripts/build_images.sh        # SimVLA trainer + policy server (RobotsSimTraining; FROM train)
 #   NO_WAIT=1 infrastructure/scripts/build_images.sh  # start and return
-#   infrastructure/scripts/build_images.sh --region eu-west-1   # or ROBOTS_SIM_REGION=eu-west-1
+#   infrastructure/scripts/build_images.sh --region <region>   # or ROBOTS_SIM_REGION=<region>; default: the profile's region
 #
 # Zips what the Dockerfiles copy (contracts/, images/) plus a SOURCE_HASH file, uploads it to
 # s3://<data bucket>/builds/source.zip and starts the `robots-sim-images` project created by the RobotsSimFleet
@@ -19,7 +19,8 @@
 # "train" in IMAGES starts the `robots-sim-train-image` project of the RobotsSimTraining stack instead, which also
 # publishes the image's digest to SSM /robots-sim/training/image (training jobs pin it).
 set -euo pipefail
-REGION=${ROBOTS_SIM_REGION:-eu-west-2}   # not AWS_REGION: shells often export a different default region
+REGION=${ROBOTS_SIM_REGION:-$(aws configure get region 2>/dev/null)}   # not AWS_REGION: shells often export a different default region
+[ -n "$REGION" ] || { echo "no region: set ROBOTS_SIM_REGION or the profile's region" >&2; exit 2; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --region) [ $# -ge 2 ] || { echo "--region needs a value" >&2; exit 2; }; REGION=$2; shift 2 ;;

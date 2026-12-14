@@ -3,8 +3,12 @@
 
     cd infrastructure/cdk && python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
     (cd ../../web && npm ci && npm run build)
-    cdk deploy RobotsSimPlatform -c account=<id> -c region=eu-west-2
-    cdk deploy RobotsSimFleet    -c account=<id> -c region=eu-west-2   # GPU fleet; the AMI build takes ~30 min
+    cdk deploy RobotsSimPlatform -c account=<id> -c region=<region>
+    cdk deploy RobotsSimFleet    -c account=<id> -c region=<region>   # GPU fleet; the AMI build takes ~30 min
+
+Deployment settings are CDK context, never in version control: ``-c key=value`` or ``cdk.context.json`` (git-ignored): ``region``,
+``account``, ``gpuRegions`` (comma-separated, after infrastructure/scripts/add_region.py), ``trainingNotOffered`` (comma-separated
+instance-type prefixes SageMaker training does not offer in the region, e.g. ``ml.g6e.``), ``trainingInstanceTypes``, ...
     infrastructure/scripts/build_images.sh                               # build + push the images in-account
 """
 from __future__ import annotations
@@ -22,7 +26,9 @@ from stacks.training_stack import TrainingStack  # noqa: E402
 from solution import UserAgentAspect, description  # noqa: E402
 
 app = cdk.App()
-region = app.node.try_get_context("region") or "eu-west-2"
+region = app.node.try_get_context("region") or os.environ.get("CDK_DEFAULT_REGION")
+if not region:
+    sys.exit("no region: -c region=<region>, cdk.context.json, or the profile's default region")
 account = app.node.try_get_context("account") or os.environ.get("CDK_DEFAULT_ACCOUNT")
 env = cdk.Environment(account=account, region=region)
 retain = str(app.node.try_get_context("retainData") or "true").lower() == "true"
@@ -48,8 +54,12 @@ fleet = FleetStack(app, "RobotsSimFleet", platform=platform, instance_types=inst
 fleet.add_dependency(platform)
 # model training on SageMaker (design §5.10): independent of the fleet; deploy and destroy it on its own
 training_types = app.node.try_get_context("trainingInstanceTypes")
+gpu_regions = app.node.try_get_context("gpuRegions")        # GPU regions for RL jobs, set up first by add_region.py
+not_offered = app.node.try_get_context("trainingNotOffered") or ""
 training = TrainingStack(app, "RobotsSimTraining", platform=platform, env=env,
                          instance_types=training_types.split(",") if training_types else None,
+                         gpu_regions=[r for r in gpu_regions.split(",") if r] if gpu_regions else None,
+                         not_offered=tuple(p for p in not_offered.split(",") if p),
                          description=description("T", "Model Training"))
 training.add_dependency(platform)
 cdk.Tags.of(app).add("project", "robots-sim")

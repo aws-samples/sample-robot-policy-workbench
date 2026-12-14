@@ -6,7 +6,8 @@ set -euo pipefail
 ACTION=${1:-all}
 ROOT=/opt/robots-sim-src
 COMPOSE_VERSION=v2.40.3
-export AWS_REGION=${AWS_REGION:-eu-west-2}
+export AWS_REGION=${AWS_REGION:-$(aws configure get region 2>/dev/null)}
+[ -n "$AWS_REGION" ] || { echo "no region: set AWS_REGION or the profile's region" >&2; exit 2; }
 
 if ! docker compose version >/dev/null 2>&1; then
   mkdir -p /usr/local/lib/docker/cli-plugins

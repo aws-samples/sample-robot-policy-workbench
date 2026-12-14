@@ -31,7 +31,7 @@ licence:
 hardware:
   vram_gb: 4.3               # measured at batch 8, chunk 24, three 360x640 cameras
   min_gpu_memory_gb: 16
-  instance_types: [ml.g7e.2xlarge, ml.g7e.4xlarge, ml.g6e.4xlarge, ml.g6e.2xlarge, ml.g6e.xlarge, ml.g6.4xlarge, ml.g5.4xlarge, ml.g5.2xlarge]   # robots-sim: g7e first (RTX PRO 6000, 96 GB; ml.g6e is not offered for training in eu-west-2); ml.g4dn.2xlarge is not in robots-sim's instance table
+  instance_types: [ml.g7e.2xlarge, ml.g7e.4xlarge, ml.g6e.4xlarge, ml.g6e.2xlarge, ml.g6e.xlarge, ml.g6.4xlarge, ml.g5.4xlarge, ml.g5.2xlarge]   # robots-sim: g7e first (RTX PRO 6000, 96 GB; ml.g6e is not offered for training in where it was checked); ml.g4dn.2xlarge is not in robots-sim's instance table
   step_rate:                 # steps/s at batch 8 (measured); used for the runtime cap before a smoke has measured it
     L40S: 10.0
     A10G: 5.0

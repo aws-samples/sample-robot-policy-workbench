@@ -45,7 +45,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--apply", action="store_true")
     ap.add_argument("--stack", default="RobotsSimPlatform")
-    ap.add_argument("--region", default=os.environ.get("ROBOTS_SIM_REGION") or "eu-west-2")
+    ap.add_argument("--region", default=os.environ.get("ROBOTS_SIM_REGION"))
     a = ap.parse_args()
     import boto3
 

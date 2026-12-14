@@ -47,7 +47,7 @@ def main() -> int:
     ap.add_argument("--sprout-reference", action="store_true", help="with --robot sprout: also train sprout_walk_ref")
     ap.add_argument("--no-wait", action="store_true")
     ap.add_argument("--stack", default="RobotsSimPlatform")
-    ap.add_argument("--region", default=os.environ.get("ROBOTS_SIM_REGION", "eu-west-2"))
+    ap.add_argument("--region", default=os.environ.get("ROBOTS_SIM_REGION"))
     a = ap.parse_args()
     with Client(a.stack, a.region) as c:
         have = {m["name"] for m in c.get("/v1/catalog/models")["items"]}

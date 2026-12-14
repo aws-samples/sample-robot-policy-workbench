@@ -6,7 +6,7 @@
 #   (DLC_REGION); the build checks first that the digest is published there.
 # checkov:skip=CKV_DOCKER_2: a SageMaker training container is a batch job, not a service; there is no health endpoint
 # checkov:skip=CKV_DOCKER_3: the SageMaker training runtime starts the container as root and mounts /opt/ml for it
-ARG DLC_REGION=eu-west-2
+ARG DLC_REGION
 FROM 763104351884.dkr.ecr.${DLC_REGION}.amazonaws.com/pytorch-training@sha256:2d26d620845e569b448904e9a6f82daf2513d6900a77825ad7db170ba28760e9
 
 # ffmpeg: the optional in-job downscale and PyAV's runtime libraries

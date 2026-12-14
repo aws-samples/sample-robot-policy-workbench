@@ -94,7 +94,7 @@ def view(info: dict, frames: int, timeout: float, out: str | None, browser: str)
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--stack", default="RobotsSimPlatform")
-    ap.add_argument("--region", default=os.environ.get("ROBOTS_SIM_REGION", "eu-west-2"))
+    ap.add_argument("--region", default=os.environ.get("ROBOTS_SIM_REGION"))
     ap.add_argument("--run-id")
     ap.add_argument("--frames", type=int, default=40)
     ap.add_argument("--timeout", type=float, default=60.0)

@@ -588,6 +588,75 @@ def test_capacity_fallback_and_waiting(renv):
     assert trainings._get(store, w["trainingId"])["status"] == "running"
 
 
+class RegionalSageMaker(RlSageMaker):
+    """A home region whose every instance type is out of capacity, and a GPU region with the same types."""
+    REGION = "region-b-1"
+
+    def __init__(self):
+        super().__init__()
+        self.where: dict[str, str | None] = {}
+        self.home_full = True
+
+    def regions(self):
+        return [self.REGION]
+
+    def region_config(self, region):
+        return {"roleArn": f"arn:aws:iam::1:role/sm-{region}", "instanceTypes": ["ml.g7e.2xlarge", "ml.g7e.4xlarge"],
+                "rlImageParam": "/robots-sim/training/rl-image"} if region == self.REGION else {}
+
+    def rl_image_uri(self, region=None):
+        return "1.dkr.ecr.eu-west-2.amazonaws.com/robots-sim/rl@sha256:" + "b" * 64 if not region else \
+            f"1.dkr.ecr.{region}.amazonaws.com/robots-sim/rl@sha256:" + "b" * 64
+
+    def create_job(self, spec, region=None):
+        if region is None and self.home_full:
+            raise RuntimeError("ResourceLimitExceeded: the account-level service limit is 1 Instances")
+        super().create_job(spec)
+        self.where[spec["TrainingJobName"]] = region
+
+    def describe(self, name, region=None):
+        if name in self.where and self.where[name] != region:
+            return None                                   # a job lives in one region only
+        return super().describe(name)
+
+    def stop(self, name, region=None):
+        assert self.where.get(name) == region
+        super().stop(name)
+
+
+def test_a_training_moves_to_a_gpu_region_when_the_home_types_are_full(monkeypatch):
+    from robots_sim_api import trainings
+
+    catalog._CACHE.update(at=0.0, data=None)
+    store, sm, launcher = InMemoryRunStore(), RegionalSageMaker(), FakeLauncher()
+    app = build_app(store, launcher, ArtifactStore(None), training=sm)
+    code, t = call(app, "POST", "/v1/trainings", REQ)
+    assert code == 202 and t["status"] == "running", t
+    smoke = t["stages"]["smoke"]
+    assert t["region"] == "region-b-1" and smoke["region"] == "region-b-1" and t["instanceType"] == "ml.g7e.2xlarge"
+    assert [a["instanceType"] for a in smoke["attempts"]][:3] == ["ml.g7e.2xlarge", "ml.g7e.4xlarge", "ml.g5.4xlarge"]
+    spec = sm.jobs[smoke["job"]]["spec"]
+    assert spec["RoleArn"].endswith("sm-region-b-1")                       # the region's role and image replica
+    assert "region-b-1.amazonaws.com/robots-sim/rl@" in spec["AlgorithmSpecification"]["TrainingImage"]
+    assert spec["OutputDataConfig"]["S3OutputPath"].startswith("s3://data/")   # the data stays in the home bucket
+    assert "InputDataConfig" not in spec and spec["HyperParameters"]["publish_s3"].startswith("s3://data/")
+    assert "region-b-1.console.aws.amazon.com/sagemaker" in call(app, "GET", f"/v1/trainings/{t['trainingId']}")[1][
+        "stages"]["smoke"]["consoleUrl"]
+    # the region holds that type: a second training takes the region's other type (the quota is per type and region)
+    code, u = call(app, "POST", "/v1/trainings", {**REQ, "modelName": "spot_v3"})
+    assert code == 202 and u["instanceType"] == "ml.g7e.4xlarge" and u["region"] == "region-b-1"
+    # events and polls find the job in its region; a cancel stops it there
+    code, d = call(app, "GET", f"/v1/trainings/{t['trainingId']}")
+    assert d["status"] == "running"
+    assert call(app, "POST", f"/v1/trainings/{t['trainingId']}/cancel", {})[0] in (200, 202)
+    assert smoke["job"] in sm.stopped
+    # home frees up: a new training starts at home again and its region is cleared
+    sm.home_full = False
+    code, v = call(app, "POST", "/v1/trainings", {**REQ, "modelName": "spot_v4"})
+    assert code == 202 and v["status"] == "running" and not v.get("region")
+    assert sm.where[v["stages"]["smoke"]["job"]] is None
+
+
 def test_cost_and_media_on_the_training_page(renv):
     from robots_sim_contracts.pricing import hourly, training_cost, usd
 

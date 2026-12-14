@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build robots-sim's domain extension for sample-aws-autoresearch (docs/autoresearch-integration-plan.md §5.2).
 
-    python3 integrations/autoresearch/build.py --profile <profile> --region eu-west-2 [--out build/autoresearch-extension]
+    python3 integrations/autoresearch/build.py --profile <profile> --region <region> [--out build/autoresearch-extension]
 
 Reads the RobotsSimPlatform stack's outputs (user pool, app client, API and web URLs) and writes
 ``<out>/robots-sim/``: ``extension.json`` (the manifest, from extension.template.json), ``client/`` (wheels of
@@ -57,7 +57,7 @@ def build(out: Path, doc: dict) -> Path:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--profile")
-    ap.add_argument("--region", default="eu-west-2")
+    ap.add_argument("--region", default=os.environ.get("ROBOTS_SIM_REGION"))
     ap.add_argument("--stack", default="RobotsSimPlatform")
     ap.add_argument("--out", default=str(ROOT / "build" / "autoresearch-extension"))
     a = ap.parse_args()

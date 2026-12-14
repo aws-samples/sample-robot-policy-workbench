@@ -298,7 +298,7 @@ def cmd_experiment(c: Client | None, a: argparse.Namespace) -> int:
 def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="rs")
     ap.add_argument("--stack", default=os.environ.get("ROBOTS_SIM_STACK", "RobotsSimPlatform"))
-    ap.add_argument("--region", default=os.environ.get("ROBOTS_SIM_REGION", "eu-west-2"))
+    ap.add_argument("--region", default=os.environ.get("ROBOTS_SIM_REGION"))
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("run")
     p.add_argument("robot")

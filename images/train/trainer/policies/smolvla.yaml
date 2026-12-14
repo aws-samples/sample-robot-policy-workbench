@@ -57,7 +57,7 @@ hardware:
   checkpoint_gb: 3            # per saved checkpoint incl. optimizer state, for sm_jobs.volume_gb (ESTIMATE: 450M params fp32 + AdamW; SmolVLM2 backbone staged)
   hub_gb: 2                 # staged hub channel size (0 = nothing staged)
   instance_types: [ml.g7e.2xlarge, ml.g7e.4xlarge, ml.g6e.4xlarge, ml.g6e.2xlarge, ml.g6e.xlarge, ml.g5.4xlarge]   # robots-sim: g7e first (RTX PRO 6000, 96 GB; ml.g6e is not offered for training in
-                  # eu-west-2); g5 24 GB only at batch <= 32 (unverified)
+                  # where it was checked); g5 24 GB only at batch <= 32 (unverified)
   step_rate:
     L40S: 4.77             # 200-step smoke at batch 16 (= defaults.batch_size), two 480x360 cameras, fp32 masters + bf16 autocast; the recorded
                            # 20k run held 4.58 steps/s in steady state (96 % of this) and 4.03 per billable second (start-up,

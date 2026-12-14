@@ -6,7 +6,8 @@
 #
 #   infrastructure/scripts/standalone_check.sh [--tag latest-arm64] [--episodes 2] [--world kinematic|mujoco]
 set -euo pipefail
-REGION=${ROBOTS_SIM_REGION:-eu-west-2}
+REGION=${ROBOTS_SIM_REGION:-$(aws configure get region 2>/dev/null)}   # not AWS_REGION: shells often export a different default region
+[ -n "$REGION" ] || { echo "no region: set ROBOTS_SIM_REGION or the profile's region" >&2; exit 2; }
 TAG=latest-arm64; EPISODES=2; WORLD=kinematic
 while [ $# -gt 0 ]; do
   case "$1" in

@@ -7,7 +7,7 @@ hyperparameters in ``/opt/ml/input/config/hyperparameters.json``, among them ``o
 writes its results as it goes; the training role may read and write ``dev/*``. The image's own code (``/opt/ml/code``,
 fauna-lab, Isaac Lab) is all there to import.
 
-    export AWS_PROFILE=robots ROBOTS_SIM_REGION=eu-west-2
+    export AWS_PROFILE=<profile> ROBOTS_SIM_REGION=<region>   # default: the profile's region
     python infrastructure/scripts/dev_job.py run --code mydir --entry probe.py [--hp key=value ...] [--instance-type ml.g7e.4xlarge]
                                                  [--wait] [--fetch DIR] [--hold-s 1800 --remote-debug]
     python infrastructure/scripts/dev_job.py fetch <run> DIR
@@ -35,10 +35,21 @@ CODE_DIR = "/opt/ml/input/data/code"
 TERMINAL = ("Completed", "Failed", "Stopped")
 
 
+def region() -> str:
+    """The region the job runs in: ``ROBOTS_SIM_REGION``, else the AWS SDK's default region (profile or ``AWS_REGION``). A region
+    other than the platform's home one is set up first by add_region.py."""
+    import boto3
+
+    r = os.environ.get("ROBOTS_SIM_REGION") or boto3.Session().region_name
+    if not r:
+        raise SystemExit("no region: set ROBOTS_SIM_REGION or the profile's region")
+    return r
+
+
 def clients():
     import boto3
 
-    s = boto3.Session(region_name=os.environ.get("ROBOTS_SIM_REGION") or "eu-west-2")
+    s = boto3.Session(region_name=region())
     return s.client("sagemaker"), s.client("s3"), s.client("ssm")
 
 
@@ -189,7 +200,7 @@ def main() -> int:
         return 0
     if a.cmd == "shell":
         target = f"sagemaker-training-job:{a.job}_algo-1"
-        cmd = ["aws", "ssm", "start-session", "--target", target, "--region", os.environ.get("ROBOTS_SIM_REGION") or "eu-west-2"]
+        cmd = ["aws", "ssm", "start-session", "--target", target, "--region", region()]
         print(" ".join(shlex.quote(c) for c in cmd), flush=True)
         return subprocess.call(cmd)
     hp = {**_hp(a.hp), **({"hold_s": a.hold_s} if a.hold_s else {})}

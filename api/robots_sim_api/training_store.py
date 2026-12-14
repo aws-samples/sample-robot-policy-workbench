@@ -36,23 +36,31 @@ class TrainingBackend(ABC):
     @abstractmethod
     def image_uri(self) -> str | None: ...
 
-    def rl_image_uri(self) -> str | None:
-        """The Isaac Lab RL image (``robots-sim/rl``), digest-pinned; None until built."""
+    def rl_image_uri(self, region: str | None = None) -> str | None:
+        """The Isaac Lab RL image (``robots-sim/rl``), digest-pinned; None until built. ``region``: its replica in a GPU region."""
         return None
+
+    def regions(self) -> list[str]:
+        """GPU regions besides the home one that a job may run in (``add_region.py`` sets one up); none by default."""
+        return []
+
+    def region_config(self, region: str) -> dict[str, Any]:
+        """The training config of a GPU region (role, image parameters, instance types): {} when it has none."""
+        return {}
 
     def simvla_image_uri(self) -> str | None:
         """The SimVLA image (``robots-sim/simvla``, design §5.10), digest-pinned; None until built."""
         return None
 
     @abstractmethod
-    def create_job(self, spec: dict[str, Any]) -> None:
-        """Submit a training job; raise JobExists if one of that name exists already."""
+    def create_job(self, spec: dict[str, Any], region: str | None = None) -> None:
+        """Submit a training job (in ``region``, default the home one); raise JobExists if one of that name exists already."""
 
     @abstractmethod
-    def describe(self, name: str) -> dict[str, Any] | None: ...
+    def describe(self, name: str, region: str | None = None) -> dict[str, Any] | None: ...
 
     @abstractmethod
-    def stop(self, name: str) -> None: ...
+    def stop(self, name: str, region: str | None = None) -> None: ...
 
     @abstractmethod
     def read_json(self, key: str) -> Any | None: ...
@@ -61,14 +69,16 @@ class TrainingBackend(ABC):
     def put_text(self, key: str, text: str, content_type: str = "text/yaml") -> None: ...
 
     # -- observability (training_monitor.py); empty unless a live backend can answer --------------------------------
-    def log_events(self, job: str, pattern: str | None = None, max_events: int = 5000) -> list[tuple[int, str]]:
+    def log_events(self, job: str, pattern: str | None = None, max_events: int = 5000,
+                   region: str | None = None) -> list[tuple[int, str]]:
         """(timestamp ms, message) of the job's CloudWatch log, oldest first; ``pattern``: a CloudWatch filter."""
         return []
 
-    def log_tail(self, job: str, limit: int = 200) -> list[tuple[int, str]]:
+    def log_tail(self, job: str, limit: int = 200, region: str | None = None) -> list[tuple[int, str]]:
         return []
 
-    def metric_data(self, job: str, names: list[str], start: float, end: float, period: int = 60) -> dict[str, list]:
+    def metric_data(self, job: str, names: list[str], start: float, end: float, period: int = 60,
+                    region: str | None = None) -> dict[str, list]:
         """SageMaker host metrics of the job's instance: name -> [[epoch s, value], ...]."""
         return {}
 
@@ -91,13 +101,13 @@ class StubTrainingBackend(TrainingBackend):
     def image_uri(self) -> str | None:
         return None
 
-    def create_job(self, spec: dict[str, Any]) -> None:
+    def create_job(self, spec: dict[str, Any], region: str | None = None) -> None:
         raise RuntimeError("stub: no training stack on this deployment (deploy RobotsSimTraining)")
 
-    def describe(self, name: str) -> dict[str, Any] | None:
+    def describe(self, name: str, region: str | None = None) -> dict[str, Any] | None:
         return None
 
-    def stop(self, name: str) -> None:
+    def stop(self, name: str, region: str | None = None) -> None:
         pass
 
     def read_json(self, key: str) -> Any | None:
@@ -121,20 +131,48 @@ class SageMakerBackend(TrainingBackend):
     def config(self) -> dict[str, Any]:
         return self._cfg.get() or {}
 
-    def _client(self, name: str) -> Any:
+    def _client(self, name: str, region: str | None = None) -> Any:
+        """The AWS client ``name`` (``sm``, ``s3``, ``ssm``, ...) in ``region``; the home region by default. The bucket is
+        always the home one: regional jobs read and write it across regions, so only SageMaker, SSM, logs and metrics are
+        regional."""
+        if region:
+            cache = self.__dict__.setdefault("_regional", {})
+            if (name, region) not in cache:
+                import boto3  # lazy
+
+                cache[(name, region)] = boto3.client({"sm": "sagemaker"}.get(name, name), region_name=region)
+            return cache[(name, region)]
         attr = f"_{name}"
-        if getattr(self, attr) is None:
+        if getattr(self, attr, None) is None:
             import boto3  # lazy
 
             setattr(self, attr, boto3.client({"sm": "sagemaker"}.get(name, name)))
         return getattr(self, attr)
 
-    def _image_param(self, key: str) -> str | None:
-        param = self.config().get(key)
+    def regions(self) -> list[str]:
+        return [r for r in (self.config().get("regions") or []) if r]
+
+    def region_config(self, region: str) -> dict[str, Any]:
+        """The region's own SSM document (written by add_region.py); cached like the home one."""
+        if region not in self.regions():
+            return {}
+        cache = self.__dict__.setdefault("_region_cfg", {})
+        if region not in cache:
+            def load(param: str) -> dict[str, Any] | None:
+                ssm = self._client("ssm", region)
+                try:
+                    return json.loads(ssm.get_parameter(Name=param)["Parameter"]["Value"])
+                except ssm.exceptions.ParameterNotFound:
+                    return None
+            cache[region] = fleet.FleetConfig(self._cfg.param, loader=load)
+        return cache[region].get() or {}
+
+    def _image_param(self, key: str, region: str | None = None) -> str | None:
+        param = (self.region_config(region) if region else self.config()).get(key)
         if not param:
             return None
         try:
-            v = self._client("ssm").get_parameter(Name=param)["Parameter"]["Value"]
+            v = self._client("ssm", region).get_parameter(Name=param)["Parameter"]["Value"]
         except Exception:  # noqa: BLE001 - not built yet
             return None
         return v if "@sha256:" in v else None
@@ -142,14 +180,14 @@ class SageMakerBackend(TrainingBackend):
     def image_uri(self) -> str | None:
         return self._image_param("imageParam")
 
-    def rl_image_uri(self) -> str | None:
-        return self._image_param("rlImageParam")
+    def rl_image_uri(self, region: str | None = None) -> str | None:
+        return self._image_param("rlImageParam", region)
 
     def simvla_image_uri(self) -> str | None:
         return self._image_param("simvlaImageParam")
 
-    def create_job(self, spec: dict[str, Any]) -> None:
-        sm = self._client("sm")
+    def create_job(self, spec: dict[str, Any], region: str | None = None) -> None:
+        sm = self._client("sm", region)
         try:
             sm.create_training_job(**spec)
         except sm.exceptions.ResourceInUse as e:
@@ -159,8 +197,8 @@ class SageMakerBackend(TrainingBackend):
                 raise JobExists(spec["TrainingJobName"]) from e
             raise
 
-    def describe(self, name: str) -> dict[str, Any] | None:
-        sm = self._client("sm")
+    def describe(self, name: str, region: str | None = None) -> dict[str, Any] | None:
+        sm = self._client("sm", region)
         try:
             return sm.describe_training_job(TrainingJobName=name)
         except Exception as e:  # noqa: BLE001
@@ -168,9 +206,9 @@ class SageMakerBackend(TrainingBackend):
                 return None
             raise
 
-    def stop(self, name: str) -> None:
+    def stop(self, name: str, region: str | None = None) -> None:
         try:
-            self._client("sm").stop_training_job(TrainingJobName=name)
+            self._client("sm", region).stop_training_job(TrainingJobName=name)
         except Exception:  # noqa: BLE001 - already stopped or finished
             pass
 
@@ -186,15 +224,18 @@ class SageMakerBackend(TrainingBackend):
 
     LOG_GROUP = "/aws/sagemaker/TrainingJobs"
 
-    def _logs(self) -> Any:
+    def _logs(self, region: str | None = None) -> Any:
+        if region:
+            return self._client("logs", region)
         if getattr(self, "_logs_client", None) is None:
             import boto3  # lazy
 
             self._logs_client = boto3.client("logs")
         return self._logs_client
 
-    def log_events(self, job: str, pattern: str | None = None, max_events: int = 5000) -> list[tuple[int, str]]:
-        logs, out, token = self._logs(), [], None
+    def log_events(self, job: str, pattern: str | None = None, max_events: int = 5000,
+                   region: str | None = None) -> list[tuple[int, str]]:
+        logs, out, token = self._logs(region), [], None
         kw: dict[str, Any] = {"logGroupName": self.LOG_GROUP, "logStreamNamePrefix": f"{job}/"}
         if pattern:
             kw["filterPattern"] = pattern
@@ -209,8 +250,8 @@ class SageMakerBackend(TrainingBackend):
             print(f"[trainings] logs of {job}: {e!r}", flush=True)
         return sorted(out)[:max_events]
 
-    def log_tail(self, job: str, limit: int = 200) -> list[tuple[int, str]]:
-        logs = self._logs()
+    def log_tail(self, job: str, limit: int = 200, region: str | None = None) -> list[tuple[int, str]]:
+        logs = self._logs(region)
         try:
             streams = logs.describe_log_streams(logGroupName=self.LOG_GROUP, logStreamNamePrefix=f"{job}/").get("logStreams", [])
             if not streams:
@@ -222,19 +263,17 @@ class SageMakerBackend(TrainingBackend):
             print(f"[trainings] log tail of {job}: {e!r}", flush=True)
             return []
 
-    def metric_data(self, job: str, names: list[str], start: float, end: float, period: int = 60) -> dict[str, list]:
+    def metric_data(self, job: str, names: list[str], start: float, end: float, period: int = 60,
+                    region: str | None = None) -> dict[str, list]:
         import datetime as dt
 
-        if getattr(self, "_cw", None) is None:
-            import boto3  # lazy
-
-            self._cw = boto3.client("cloudwatch")
+        cw = self._client("cloudwatch", region)
         queries = [{"Id": f"m{i}", "Label": n, "ReturnData": True, "MetricStat": {
             "Metric": {"Namespace": "/aws/sagemaker/TrainingJobs", "MetricName": n,
                        "Dimensions": [{"Name": "Host", "Value": f"{job}/algo-1"}]},
             "Period": period, "Stat": "Average"}} for i, n in enumerate(names)]
         try:
-            r = self._cw.get_metric_data(MetricDataQueries=queries, ScanBy="TimestampAscending",
+            r = cw.get_metric_data(MetricDataQueries=queries, ScanBy="TimestampAscending",
                                          StartTime=dt.datetime.fromtimestamp(start, dt.timezone.utc),
                                          EndTime=dt.datetime.fromtimestamp(end, dt.timezone.utc))
         except Exception as e:  # noqa: BLE001

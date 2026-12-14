@@ -36,6 +36,7 @@ from constructs import Construct
 
 DLC_ACCOUNT = "763104351884"            # AWS Deep Learning Containers: the FROM image of images/train/Dockerfile
 TRAINING_PARAM = "/robots-sim/training/config"
+REGIONAL_ROLE_PREFIX = "RobotsSimTrainingRegional-"      # the SageMaker role of a GPU region (infrastructure/scripts/add_region.py)
 IMAGE_PARAM = "/robots-sim/training/image"
 RL_IMAGE_PARAM = "/robots-sim/training/rl-image"   # Isaac Lab RL image (design §5.11), digest-pinned
 SIMVLA_IMAGE_PARAM = "/robots-sim/training/simvla-image"   # SimVLA trainer + policy server (design §5.9/§5.10)
@@ -46,16 +47,23 @@ DEFAULT_INSTANCE_TYPES = ["ml.g7e.2xlarge", "ml.g7e.4xlarge", "ml.g7e.8xlarge", 
                           "ml.g5.4xlarge", "ml.g6.4xlarge", "ml.g7e.12xlarge", "ml.g6.12xlarge", "ml.g5.12xlarge"]   # the last three: multi-GPU RL
 # 1 and 4 GPUs of one type for the scaling demo (D3): ml.g6.4xlarge / ml.g6.12xlarge (L4), ml.g5.4xlarge / ml.g5.12xlarge (A10G)
 # SageMaker training does not offer every family in every region (checked with Service Quotas)
-NOT_OFFERED = {"eu-west-2": ("ml.g6e.",)}
 
 
 class TrainingStack(Stack):
     def __init__(self, scope: Construct, construct_id: str, *, platform, instance_types: list[str] | None = None,
-                 **kwargs) -> None:
+                 gpu_regions: list[str] | None = None, not_offered: tuple[str, ...] = (), **kwargs) -> None:
         super().__init__(scope, construct_id, **kwargs)
         bucket, table = platform.data_bucket, platform.runs_table
         region, account, partition = self.region, self.account, self.partition
         jobs_arn = f"arn:{partition}:sagemaker:{region}:{account}:training-job/{JOB_PREFIX}*"
+        # GPU regions besides this one (infrastructure/scripts/add_region.py sets a region up: bucket, role, image replicas, config)
+        gpu_regions = [r for r in (gpu_regions or []) if r != region]
+        regional_jobs = [f"arn:{partition}:sagemaker:{r}:{account}:training-job/{JOB_PREFIX}*" for r in gpu_regions]
+        regional_roles = [f"arn:{partition}:iam::{account}:role/{REGIONAL_ROLE_PREFIX}{r}" for r in gpu_regions]
+        regional_params = [f"arn:{partition}:ssm:{r}:{account}:parameter{p}" for r in gpu_regions
+                           for p in (TRAINING_PARAM, IMAGE_PARAM, RL_IMAGE_PARAM, SIMVLA_IMAGE_PARAM)]
+        regional_logs = [f"arn:{partition}:logs:{r}:{account}:log-group:/aws/sagemaker/TrainingJobs{sfx}" for r in gpu_regions
+                         for sfx in ("", ":*")]
 
         # ------------------------------------------------------------------ image: ECR + in-account CodeBuild
         repo = ecr.Repository(self, "TrainRepo", repository_name="robots-sim/train", image_scan_on_push=True,
@@ -287,23 +295,23 @@ class TrainingStack(Stack):
         # ------------------------------------------------------------------ config for the API (read at run time)
         config = {"roleArn": role.role_arn, "bucket": bucket.bucket_name, "imageParam": IMAGE_PARAM,
                   "rlImageParam": RL_IMAGE_PARAM, "simvlaImageParam": SIMVLA_IMAGE_PARAM, "repository": repo.repository_uri, "instanceTypes": instance_types or [
-                      t for t in DEFAULT_INSTANCE_TYPES if not t.startswith(NOT_OFFERED.get(region, ()))],
-                  "volumeGb": 100, "logGroup": "/aws/sagemaker/TrainingJobs"}
+                      t for t in DEFAULT_INSTANCE_TYPES if not t.startswith(not_offered)],
+                  "volumeGb": 100, "logGroup": "/aws/sagemaker/TrainingJobs", "regions": gpu_regions}
         ssm.StringParameter(self, "TrainingConfig", parameter_name=TRAINING_PARAM,
                             string_value=self.to_json_string(config), description="robots-sim training config, read by the API")
 
         # ------------------------------------------------------------------ API + watcher: run the jobs
         statements = [
-            iam.PolicyStatement(sid="TrainingJobs", resources=[jobs_arn],
+            iam.PolicyStatement(sid="TrainingJobs", resources=[jobs_arn, *regional_jobs],
                                 actions=["sagemaker:CreateTrainingJob", "sagemaker:DescribeTrainingJob",
                                          "sagemaker:StopTrainingJob", "sagemaker:AddTags"]),
-            iam.PolicyStatement(sid="PassTrainingRole", actions=["iam:PassRole"], resources=[role.role_arn],
+            iam.PolicyStatement(sid="PassTrainingRole", actions=["iam:PassRole"], resources=[role.role_arn, *regional_roles],
                                 conditions={"StringEquals": {"iam:PassedToService": "sagemaker.amazonaws.com"}}),
             iam.PolicyStatement(sid="TrainingParams", actions=["ssm:GetParameter"], resources=[
                 f"arn:{partition}:ssm:{region}:{account}:parameter{TRAINING_PARAM}",
                 f"arn:{partition}:ssm:{region}:{account}:parameter{IMAGE_PARAM}",
                 f"arn:{partition}:ssm:{region}:{account}:parameter{RL_IMAGE_PARAM}",
-                f"arn:{partition}:ssm:{region}:{account}:parameter{SIMVLA_IMAGE_PARAM}"]),
+                f"arn:{partition}:ssm:{region}:{account}:parameter{SIMVLA_IMAGE_PARAM}", *regional_params]),
             iam.PolicyStatement(sid="TrainingObjects", actions=["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
                                 resources=[bucket.arn_for_objects("training/*")]),
             # observability (training_monitor.py): checkpoints and evaluations listed, the job's log and host metrics
@@ -312,7 +320,7 @@ class TrainingStack(Stack):
             iam.PolicyStatement(sid="TrainingJobLogsRead",
                                 actions=["logs:FilterLogEvents", "logs:GetLogEvents", "logs:DescribeLogStreams"],
                                 resources=[f"arn:{partition}:logs:{region}:{account}:log-group:/aws/sagemaker/TrainingJobs",
-                                           f"arn:{partition}:logs:{region}:{account}:log-group:/aws/sagemaker/TrainingJobs:*"]),
+                                           f"arn:{partition}:logs:{region}:{account}:log-group:/aws/sagemaker/TrainingJobs:*", *regional_logs]),
             iam.PolicyStatement(sid="TrainingHostMetrics", actions=["cloudwatch:GetMetricData"], resources=["*"]),
         ]
         iam.Policy(self, "ApiTrainingPolicy", roles=[platform.api_fn.role, platform.watcher_fn.role], statements=statements)

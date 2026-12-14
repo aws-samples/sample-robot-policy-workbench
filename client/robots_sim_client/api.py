@@ -65,8 +65,12 @@ class _ApiUploader:
 class Client:
     """``Client()`` signs in lazily. ``transport(method, path, body) -> (status, json)`` replaces the network (tests)."""
 
-    def __init__(self, stack: str = "RobotsSimPlatform", region: str = "eu-west-2",
+    def __init__(self, stack: str = "RobotsSimPlatform", region: str | None = None,
                  transport: Callable[[str, str, Any], tuple[int, Any]] | None = None):
+        if region is None:
+            import boto3  # lazy
+
+            region = os.environ.get("ROBOTS_SIM_REGION") or boto3.Session().region_name
         self.stack, self.region = stack, region
         self._transport = transport
         self._out: dict[str, str] | None = None

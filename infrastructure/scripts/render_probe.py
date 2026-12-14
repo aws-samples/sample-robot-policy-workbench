@@ -5,7 +5,7 @@ SageMaker job on the deployed RL image, each checked frame by frame (physics, Fa
 Built on the dev bench (dev_job.py): the probe scripts and the variant list go to S3 as the job's ``code`` channel and the job's
 entry point is overridden to run them, so changing the probe needs no image rebuild.
 
-    export AWS_PROFILE=robots ROBOTS_SIM_REGION=eu-west-2
+    export AWS_PROFILE=<profile> ROBOTS_SIM_REGION=<home region>   # or the profile's default region
     python infrastructure/scripts/render_probe.py --wait                       # the default matrix
     python infrastructure/scripts/render_probe.py --only base-gpu,viz-gpu --wait
     python infrastructure/scripts/render_probe.py --variants my.json --instance-type ml.g7e.4xlarge --wait --fetch /tmp/probe

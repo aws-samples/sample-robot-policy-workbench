@@ -23,7 +23,7 @@ import boto3
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from smoke_test_api import call  # noqa: E402
 
-S3_STANDARD_GB_MONTH = 0.024          # eu-west-2 S3 Standard, first 50 TB (list price)
+S3_STANDARD_GB_MONTH = 0.024          # S3 Standard list price, first 50 TB (one region's; others differ slightly)
 
 
 def report(bucket: str, region: str) -> None:
@@ -43,7 +43,7 @@ def report(bucket: str, region: str) -> None:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--stack", default="RobotsSimPlatform")
-    ap.add_argument("--region", default=os.environ.get("ROBOTS_SIM_REGION", "eu-west-2"))
+    ap.add_argument("--region", default=os.environ.get("ROBOTS_SIM_REGION"))
     ap.add_argument("--trainings", nargs="*", default=[], help="model-name patterns")
     ap.add_argument("--runs", nargs="*", default=[], help="run-name patterns")
     ap.add_argument("--yes", action="store_true", help="delete (default: dry run)")

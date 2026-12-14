@@ -43,7 +43,7 @@ def status(asg_client, ecs, cfg: dict) -> dict:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("action", choices=["up", "down", "status"])
-    ap.add_argument("--region", default=os.environ.get("ROBOTS_SIM_REGION", "eu-west-2"))
+    ap.add_argument("--region", default=os.environ.get("ROBOTS_SIM_REGION"))
     ap.add_argument("--timeout-min", type=int, default=15)
     a = ap.parse_args()
     cfg = fleet_config(a.region)

@@ -2,7 +2,7 @@
 """End-to-end smoke test of a deployment: a throw-away Cognito user signs in exactly as the web app does
 (USER_PASSWORD_AUTH), then exercises the catalog and run APIs; the user is deleted afterwards.
 
-    smoke_test_api.py [--stack RobotsSimPlatform] [--region eu-west-2] [--start-run [--robot R] [--controller C] [--episodes N]]
+    smoke_test_api.py [--stack RobotsSimPlatform] [--region <region>] [--start-run [--robot R] [--controller C] [--episodes N]]
 """
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ def call(api: str, token: str | None, method: str, path: str, body=None):
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--stack", default="RobotsSimPlatform")
-    ap.add_argument("--region", default=os.environ.get("ROBOTS_SIM_REGION", "eu-west-2"))
+    ap.add_argument("--region", default=os.environ.get("ROBOTS_SIM_REGION"))
     ap.add_argument("--start-run", action="store_true", help="also POST a run (launches a GPU task if the fleet is live)")
     ap.add_argument("--robot", default="rover")
     ap.add_argument("--controller", default="nav2_waypoints")
